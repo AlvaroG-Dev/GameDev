@@ -1,0 +1,42 @@
+# Unreal Engine - carpetas generadas
+Binaries/
+Intermediate/
+Saved/
+DerivedDataCache/
+Build/
+Plugins/**/Binaries/
+Plugins/**/Intermediate/
+
+# Visual Studio / Rider / VS Code
+.vs/
+.idea/
+.vscode/
+*.sln
+*.suo
+*.sdf
+*.opensdf
+*.VC.db
+*.VC.opendb
+*.user
+*.xcodeproj
+*.xcworkspace
+
+# Compilados
+*.pdb
+*.dll
+*.exe
+*.lib
+*.exp
+*.ilk
+*.pch
+
+# Empaquetado
+*.pak
+*.ipa
+*.apk
+
+# Varios
+*.tmp
+*.log
+.DS_Store
+Thumbs.db
