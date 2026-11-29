@@ -1,4 +1,4 @@
-// Copyright Epic Games, Inc. All Rights Reserved.
+﻿// Copyright Epic Games, Inc. All Rights Reserved.
 
 #pragma once
 
@@ -10,6 +10,8 @@
 class USpringArmComponent;
 class UCameraComponent;
 class UInputAction;
+class UInputMappingContext;
+class UDesfaseComponent;
 struct FInputActionValue;
 
 DECLARE_LOG_CATEGORY_EXTERN(LogTemplateCharacter, Log, All);
@@ -30,6 +32,10 @@ class AGameDev_MatrixGameCharacter : public ACharacter
 	/** Follow camera */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components", meta = (AllowPrivateAccess = "true"))
 	UCameraComponent* FollowCamera;
+
+	/** Desfase (tiempo bala) */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components", meta = (AllowPrivateAccess = "true"))
+	UDesfaseComponent* Desfase;
 	
 protected:
 
@@ -49,6 +55,14 @@ protected:
 	UPROPERTY(EditAnywhere, Category="Input")
 	UInputAction* MouseLookAction;
 
+	/** Desfase Input Action (pulsar para activar/desactivar). Si no se asigna se usa IA_Desfase. */
+	UPROPERTY(EditAnywhere, Category="Input")
+	TSoftObjectPtr<UInputAction> DesfaseAction;
+
+	/** Mapping Context con las teclas del Desfase (Q / LB). Si no se asigna se usa IMC_Desfase. */
+	UPROPERTY(EditAnywhere, Category="Input")
+	TSoftObjectPtr<UInputMappingContext> DesfaseMappingContext;
+
 public:
 
 	/** Constructor */
@@ -58,6 +72,21 @@ protected:
 
 	/** Initialize input action bindings */
 	virtual void SetupPlayerInputComponent(class UInputComponent* PlayerInputComponent) override;
+
+	/** Añade el Mapping Context del Desfase al jugador local */
+	virtual void NotifyControllerChanged() override;
+
+	/** Carga los assets de entrada del Desfase o, si faltan, los crea en memoria */
+	void CargarEntradaDesfase();
+
+	UPROPERTY(Transient)
+	TObjectPtr<UInputAction> DesfaseActionCargada;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UInputMappingContext> DesfaseContextCargado;
+
+	/** Called for desfase input */
+	void ToggleDesfase();
 
 protected:
 
@@ -92,5 +121,8 @@ public:
 
 	/** Returns FollowCamera subobject **/
 	FORCEINLINE class UCameraComponent* GetFollowCamera() const { return FollowCamera; }
+
+	/** Returns Desfase subobject **/
+	FORCEINLINE UDesfaseComponent* GetDesfase() const { return Desfase; }
 };
 
