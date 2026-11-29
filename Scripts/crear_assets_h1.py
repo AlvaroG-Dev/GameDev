@@ -43,6 +43,145 @@ if imc_nuevo:
     eal.save_loaded_asset(imc, only_if_is_dirty=False)
 log("Entrada del Desfase lista")
 
+# --- Entrada de la capa Código (en el mismo IMC_Desfase) ---------------------
+
+ia_capa, ia_capa_nueva = get_or_create("IA_CapaCodigo", "/Game/Input/Actions", unreal.InputAction, unreal.InputAction_Factory())
+ia_capa.set_editor_property("value_type", unreal.InputActionValueType.BOOLEAN)
+ia_capa.set_editor_property("action_description", "Capa Codigo: pulsar para entrar o salir")
+eal.save_loaded_asset(ia_capa, only_if_is_dirty=False)
+if ia_capa_nueva or imc_nuevo:
+    imc.map_key(ia_capa, make_key("E"))
+    imc.map_key(ia_capa, make_key("Gamepad_RightShoulder"))
+    eal.save_loaded_asset(imc, only_if_is_dirty=False)
+log("Entrada de la capa Codigo lista")
+
+# --- Material de post-proceso de la capa Código ----------------------------
+
+HLSL_CAPA = r"""
+float2 uv = GetDefaultSceneTextureUV(Parameters, 14);
+float2 px = View.BufferSizeAndInvSize.zw;
+float tr = saturate(Transicion);
+float g = saturate(Glitch);
+float tt = floor(Tiempo * 24.0);
+
+// Glitch: bandas horizontales desplazadas y aberracion cromatica
+float banda = floor(uv.y * 48.0);
+float rnd = frac(sin(banda * 12.9898 + tt * 78.233) * 43758.5453);
+float desp = (rnd - 0.5) * 0.08 * g * step(0.5, rnd);
+float2 uvg = uv + float2(desp, 0.0);
+float ca = 0.006 * g;
+float3 escena;
+escena.r = SceneTextureLookup(uvg + float2(ca, 0.0), 14, false).r;
+escena.g = SceneTextureLookup(uvg, 14, false).g;
+escena.b = SceneTextureLookup(uvg - float2(ca, 0.0), 14, false).b;
+
+// Bordes por profundidad y normales
+float d0 = SceneTextureLookup(uvg, 1, false).r;
+float3 n0 = SceneTextureLookup(uvg, 8, false).rgb;
+float ed = 0.0;
+float en = 0.0;
+float2 offs[4] = { float2(1, 0), float2(-1, 0), float2(0, 1), float2(0, -1) };
+for (int i = 0; i < 4; i++)
+{
+    float2 uvo = uvg + offs[i] * px * Grosor;
+    float d = SceneTextureLookup(uvo, 1, false).r;
+    float3 n = SceneTextureLookup(uvo, 8, false).rgb;
+    ed += abs(d - d0);
+    en += 1.0 - saturate(dot(n, n0));
+}
+float borde = max(step(UmbralProfundidad * d0, ed), step(UmbralNormal, en));
+borde *= lerp(0.2, 1.0, saturate(1.0 - d0 / DistanciaMax));
+if (d0 > 500000.0) { borde = 0.0; }
+
+// Capa: gris pizarra con un poco de la luminancia de la escena y lineas de escaneo
+float lum = dot(escena, float3(0.299, 0.587, 0.114));
+float3 capa = ColorFondo.rgb + lum * 0.10;
+float scan = step(0.5, frac(uv.y * View.BufferSizeAndInvSize.y * 0.25));
+capa += ColorBorde.rgb * 0.025 * scan;
+
+// Hackeables (stencil 1): relleno y bordes en magenta
+float hack = (abs(Stencil.r - 1.0) < 0.5) ? 1.0 : 0.0;
+capa = lerp(capa, ColorHackeable.rgb * 0.30 + capa * 0.5, hack);
+float3 colBorde = lerp(ColorBorde.rgb, ColorHackeable.rgb, hack);
+capa = lerp(capa, colBorde * IntensidadBorde, saturate(borde));
+
+float3 res = lerp(escena, capa, tr);
+// Destellos del glitch
+res += g * step(0.92, rnd) * lerp(ColorBorde.rgb, ColorHackeable.rgb, step(0.96, rnd)) * 0.6;
+return res;
+"""
+
+MAT_PATH = "/Game/PostProcess/M_PP_CapaCodigo"
+mel = unreal.MaterialEditingLibrary
+if eal.does_asset_exist(MAT_PATH):
+    eal.delete_asset(MAT_PATH)
+mat = asset_tools.create_asset("M_PP_CapaCodigo", "/Game/PostProcess", unreal.Material, unreal.MaterialFactoryNew())
+mat.set_editor_property("material_domain", unreal.MaterialDomain.MD_POST_PROCESS)
+mat.set_editor_property("blendable_location", unreal.BlendableLocation.BL_SCENE_COLOR_AFTER_TONEMAPPING)
+
+custom = mel.create_material_expression(mat, unreal.MaterialExpressionCustom, -300, 0)
+custom.set_editor_property("code", HLSL_CAPA)
+custom.set_editor_property("output_type", unreal.CustomMaterialOutputType.CMOT_FLOAT3)
+custom.set_editor_property("description", "CapaCodigo")
+
+nombres = ["Stencil", "Transicion", "Glitch", "Tiempo", "ColorFondo", "ColorBorde", "ColorHackeable",
+           "Grosor", "UmbralProfundidad", "UmbralNormal", "DistanciaMax", "IntensidadBorde",
+           "SC", "SD", "SN"]
+entradas = []
+for nombre in nombres:
+    ci = unreal.CustomInput()
+    ci.set_editor_property("input_name", nombre)
+    entradas.append(ci)
+custom.set_editor_property("inputs", entradas)
+
+
+def scene_tex(tex_id, y):
+    node = mel.create_material_expression(mat, unreal.MaterialExpressionSceneTexture, -800, y)
+    node.set_editor_property("scene_texture_id", tex_id)
+    return node
+
+
+def escalar(nombre, valor, y):
+    node = mel.create_material_expression(mat, unreal.MaterialExpressionScalarParameter, -800, y)
+    node.set_editor_property("parameter_name", nombre)
+    node.set_editor_property("default_value", valor)
+    return node
+
+
+def color(nombre, valor, y):
+    node = mel.create_material_expression(mat, unreal.MaterialExpressionVectorParameter, -800, y)
+    node.set_editor_property("parameter_name", nombre)
+    node.set_editor_property("default_value", valor)
+    return node
+
+
+conexiones = [
+    (scene_tex(unreal.SceneTextureId.PPI_CUSTOM_STENCIL, -600), "Color", "Stencil"),
+    (escalar("Transicion", 1.0, -450), "", "Transicion"),
+    (escalar("Glitch", 0.0, -380), "", "Glitch"),
+    (escalar("Tiempo", 0.0, -310), "", "Tiempo"),
+    (color("ColorFondo", unreal.LinearColor(0.085, 0.10, 0.12, 1.0), -240), "", "ColorFondo"),
+    (color("ColorBorde", unreal.LinearColor(0.0, 0.95, 1.0, 1.0), -60), "", "ColorBorde"),
+    (color("ColorHackeable", unreal.LinearColor(1.0, 0.0, 0.85, 1.0), 120), "", "ColorHackeable"),
+    (escalar("Grosor", 1.5, 300), "", "Grosor"),
+    (escalar("UmbralProfundidad", 0.06, 370), "", "UmbralProfundidad"),
+    (escalar("UmbralNormal", 0.6, 440), "", "UmbralNormal"),
+    (escalar("DistanciaMax", 15000.0, 510), "", "DistanciaMax"),
+    (escalar("IntensidadBorde", 1.6, 580), "", "IntensidadBorde"),
+    # Solo para que el material enlace estas texturas de escena (se leen con SceneTextureLookup)
+    (scene_tex(unreal.SceneTextureId.PPI_POST_PROCESS_INPUT0, 700), "Color", "SC"),
+    (scene_tex(unreal.SceneTextureId.PPI_SCENE_DEPTH, 820), "Color", "SD"),
+    (scene_tex(unreal.SceneTextureId.PPI_WORLD_NORMAL, 940), "Color", "SN"),
+]
+for nodo, salida, entrada in conexiones:
+    if not mel.connect_material_expressions(nodo, salida, custom, entrada):
+        unreal.log_error("[H1] No se pudo conectar " + entrada)
+
+mel.connect_material_property(custom, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+mel.recompile_material(mat)
+eal.save_loaded_asset(mat, only_if_is_dirty=False)
+log("Material de la capa Codigo listo: " + MAT_PATH)
+
 # --- Mapa greybox ----------------------------------------------------------
 
 MAP_PATH = "/Game/Maps/L_Atarazanas_Greybox"
@@ -73,6 +212,28 @@ gen.regenerar()
 
 start_loc = gen.get_punto_salida() + unreal.Vector(0, 0, 120)
 spawn(unreal.PlayerStart, start_loc, unreal.Rotator(roll=0, pitch=0, yaw=90), "PlayerStart")
+
+# Zona de pruebas junto a la salida: bloques para escalar (1,6 m y 2,1 m) y un hackeable.
+cubo = eal.load_asset("/Engine/BasicShapes/Cube")
+base = gen.get_punto_salida()
+
+
+def bloque(label, offset, size, hackeable=False):
+    a = spawn(unreal.StaticMeshActor, base + offset + unreal.Vector(0, 0, size.z * 0.5), label=label)
+    a.set_folder_path("Pruebas")
+    smc = a.static_mesh_component
+    smc.set_static_mesh(cubo)
+    a.set_actor_scale3d(unreal.Vector(size.x / 100.0, size.y / 100.0, size.z / 100.0))
+    if hackeable:
+        smc.set_render_custom_depth(True)
+        smc.set_custom_depth_stencil_value(1)
+    return a
+
+
+bloque("Prueba_Escalada_160", unreal.Vector(0, 500, 0), unreal.Vector(300, 200, 160))
+bloque("Prueba_Escalada_260", unreal.Vector(0, 750, 0), unreal.Vector(300, 300, 260))
+bloque("Prueba_Escalada_210", unreal.Vector(-450, 500, 0), unreal.Vector(250, 250, 210))
+bloque("Prueba_Hackeable", unreal.Vector(450, 300, 0), unreal.Vector(120, 120, 250), hackeable=True)
 
 # Atardecer bajo: sol a ~7 grados sobre el horizonte, cálido.
 sun = spawn(unreal.DirectionalLight, unreal.Vector(0, 0, 3000), unreal.Rotator(roll=0, pitch=-7, yaw=-130), "Sol_Atardecer")

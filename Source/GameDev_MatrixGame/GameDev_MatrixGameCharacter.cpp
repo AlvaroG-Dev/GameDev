@@ -15,6 +15,9 @@
 #include "InputAction.h"
 #include "InputMappingContext.h"
 #include "InputCoreTypes.h"
+#include "Poderes/BandaComponent.h"
+#include "Poderes/CapaCodigoComponent.h"
+#include "Movimiento/ParkourComponent.h"
 
 AGameDev_MatrixGameCharacter::AGameDev_MatrixGameCharacter()
 {
@@ -53,8 +56,14 @@ AGameDev_MatrixGameCharacter::AGameDev_MatrixGameCharacter()
 	// Desfase (tiempo bala)
 	Desfase = CreateDefaultSubobject<UDesfaseComponent>(TEXT("Desfase"));
 
-	// Assets de entrada del Desfase (creados en /Game/Input)
+	// Poderes y movimiento
+	Banda = CreateDefaultSubobject<UBandaComponent>(TEXT("Banda"));
+	CapaCodigo = CreateDefaultSubobject<UCapaCodigoComponent>(TEXT("CapaCodigo"));
+	Parkour = CreateDefaultSubobject<UParkourComponent>(TEXT("Parkour"));
+
+	// Assets de entrada de los poderes (creados en /Game/Input)
 	DesfaseAction = TSoftObjectPtr<UInputAction>(FSoftObjectPath(TEXT("/Game/Input/Actions/IA_Desfase.IA_Desfase")));
+	CapaCodigoAction = TSoftObjectPtr<UInputAction>(FSoftObjectPath(TEXT("/Game/Input/Actions/IA_CapaCodigo.IA_CapaCodigo")));
 	DesfaseMappingContext = TSoftObjectPtr<UInputMappingContext>(FSoftObjectPath(TEXT("/Game/Input/IMC_Desfase.IMC_Desfase")));
 
 	// Note: The skeletal mesh and anim blueprint references on the Mesh component (inherited from Character) 
@@ -67,8 +76,9 @@ void AGameDev_MatrixGameCharacter::SetupPlayerInputComponent(UInputComponent* Pl
 	if (UEnhancedInputComponent* EnhancedInputComponent = Cast<UEnhancedInputComponent>(PlayerInputComponent)) {
 		
 		// Jumping
-		EnhancedInputComponent->BindAction(JumpAction, ETriggerEvent::Started, this, &ACharacter::Jump);
-		EnhancedInputComponent->BindAction(JumpAction, ETriggerEvent::Completed, this, &ACharacter::StopJumping);
+		// (pasa por DoJumpStart para la escalada y el salto de fallo)
+		EnhancedInputComponent->BindAction(JumpAction, ETriggerEvent::Started, this, &AGameDev_MatrixGameCharacter::DoJumpStart);
+		EnhancedInputComponent->BindAction(JumpAction, ETriggerEvent::Completed, this, &AGameDev_MatrixGameCharacter::DoJumpEnd);
 
 		// Moving
 		EnhancedInputComponent->BindAction(MoveAction, ETriggerEvent::Triggered, this, &AGameDev_MatrixGameCharacter::Move);
@@ -80,6 +90,9 @@ void AGameDev_MatrixGameCharacter::SetupPlayerInputComponent(UInputComponent* Pl
 		// Desfase: pulsar para activar / desactivar
 		CargarEntradaDesfase();
 		EnhancedInputComponent->BindAction(DesfaseActionCargada, ETriggerEvent::Started, this, &AGameDev_MatrixGameCharacter::ToggleDesfase);
+
+		// Capa Código: pulsar para entrar / salir
+		EnhancedInputComponent->BindAction(CapaCodigoActionCargada, ETriggerEvent::Started, this, &AGameDev_MatrixGameCharacter::ToggleCapaCodigo);
 	}
 	else
 	{
@@ -107,6 +120,12 @@ void AGameDev_MatrixGameCharacter::Look(const FInputActionValue& Value)
 
 void AGameDev_MatrixGameCharacter::DoMove(float Right, float Forward)
 {
+	// Durante la escalada la cápsula se mueve sola
+	if (Parkour && Parkour->EstaEscalando())
+	{
+		return;
+	}
+
 	if (GetController() != nullptr)
 	{
 		// find out which way is forward
@@ -137,8 +156,38 @@ void AGameDev_MatrixGameCharacter::DoLook(float Yaw, float Pitch)
 
 void AGameDev_MatrixGameCharacter::DoJumpStart()
 {
-	// signal the character to jump
+	// Escalada, coyote time o salto de fallo; si no, salto normal
+	if (Parkour && Parkour->AlPulsarSalto())
+	{
+		return;
+	}
 	Jump();
+}
+
+void AGameDev_MatrixGameCharacter::Landed(const FHitResult& Hit)
+{
+	Super::Landed(Hit);
+	if (Parkour)
+	{
+		Parkour->AlAterrizar();
+	}
+}
+
+void AGameDev_MatrixGameCharacter::OnMovementModeChanged(EMovementMode PrevMovementMode, uint8 PreviousCustomMode)
+{
+	Super::OnMovementModeChanged(PrevMovementMode, PreviousCustomMode);
+	if (Parkour)
+	{
+		Parkour->AlCambiarModoMovimiento();
+	}
+}
+
+void AGameDev_MatrixGameCharacter::ToggleCapaCodigo()
+{
+	if (CapaCodigo)
+	{
+		CapaCodigo->Alternar();
+	}
 }
 
 void AGameDev_MatrixGameCharacter::DoJumpEnd()
@@ -153,25 +202,39 @@ void AGameDev_MatrixGameCharacter::CargarEntradaDesfase()
 	{
 		DesfaseActionCargada = DesfaseAction.LoadSynchronous();
 	}
+	if (!CapaCodigoActionCargada)
+	{
+		CapaCodigoActionCargada = CapaCodigoAction.LoadSynchronous();
+	}
 	if (!DesfaseContextCargado)
 	{
 		DesfaseContextCargado = DesfaseMappingContext.LoadSynchronous();
 	}
 
-	// Si faltan los assets, se crean en memoria para que el Desfase funcione igualmente.
-	if (!DesfaseActionCargada)
+	// Si falta algún asset, se crea todo en memoria para que los poderes funcionen igualmente.
+	if (!DesfaseActionCargada || !CapaCodigoActionCargada)
 	{
-		UE_LOG(LogGameDev_MatrixGame, Warning, TEXT("IA_Desfase no encontrado: se crea en memoria."));
-		DesfaseActionCargada = NewObject<UInputAction>(this, TEXT("IA_Desfase_Runtime"));
-		DesfaseActionCargada->ValueType = EInputActionValueType::Boolean;
+		UE_LOG(LogGameDev_MatrixGame, Warning, TEXT("Faltan IA_Desfase / IA_CapaCodigo: se crean en memoria."));
+		if (!DesfaseActionCargada)
+		{
+			DesfaseActionCargada = NewObject<UInputAction>(this, TEXT("IA_Desfase_Runtime"));
+			DesfaseActionCargada->ValueType = EInputActionValueType::Boolean;
+		}
+		if (!CapaCodigoActionCargada)
+		{
+			CapaCodigoActionCargada = NewObject<UInputAction>(this, TEXT("IA_CapaCodigo_Runtime"));
+			CapaCodigoActionCargada->ValueType = EInputActionValueType::Boolean;
+		}
 		DesfaseContextCargado = nullptr;
 	}
 	if (!DesfaseContextCargado)
 	{
 		UE_LOG(LogGameDev_MatrixGame, Warning, TEXT("IMC_Desfase no encontrado: se crea en memoria."));
-		DesfaseContextCargado = NewObject<UInputMappingContext>(this, TEXT("IMC_Desfase_Runtime"));
+		DesfaseContextCargado = NewObject<UInputMappingContext>(this, TEXT("IMC_Poderes_Runtime"));
 		DesfaseContextCargado->MapKey(DesfaseActionCargada, EKeys::Q);
 		DesfaseContextCargado->MapKey(DesfaseActionCargada, EKeys::Gamepad_LeftShoulder);
+		DesfaseContextCargado->MapKey(CapaCodigoActionCargada, EKeys::E);
+		DesfaseContextCargado->MapKey(CapaCodigoActionCargada, EKeys::Gamepad_RightShoulder);
 	}
 }
 

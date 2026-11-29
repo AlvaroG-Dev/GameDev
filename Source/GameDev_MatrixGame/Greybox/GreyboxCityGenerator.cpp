@@ -42,6 +42,9 @@ AGreyboxCityGenerator::AGreyboxCityGenerator()
 	Aceras = CrearISM(TEXT("Aceras"));
 	Edificios = CrearISM(TEXT("Edificios"));
 	Obstaculos = CrearISM(TEXT("Obstaculos"));
+	Hackeables = CrearISM(TEXT("Hackeables"));
+	Hackeables->SetRenderCustomDepth(true);
+	Hackeables->SetCustomDepthStencilValue(1);
 }
 
 UInstancedStaticMeshComponent* AGreyboxCityGenerator::CrearISM(const TCHAR* Nombre)
@@ -105,7 +108,7 @@ void AGreyboxCityGenerator::Generar()
 		return;
 	}
 
-	UInstancedStaticMeshComponent* Todos[] = { Calles, Aceras, Edificios, Obstaculos };
+	UInstancedStaticMeshComponent* Todos[] = { Calles, Aceras, Edificios, Obstaculos, Hackeables };
 	for (UInstancedStaticMeshComponent* ISM : Todos)
 	{
 		ISM->ClearInstances();
@@ -115,8 +118,14 @@ void AGreyboxCityGenerator::Generar()
 	Aceras->SetMaterial(0, MaterialAcera);
 	Edificios->SetMaterial(0, MaterialEdificio);
 	Obstaculos->SetMaterial(0, MaterialObstaculo);
+	Hackeables->SetMaterial(0, MaterialObstaculo);
+
+	// Hackeables: CustomDepth + stencil para que la capa Código los resalte.
+	Hackeables->SetRenderCustomDepth(bMarcarHackeables);
+	Hackeables->SetCustomDepthStencilValue(StencilHackeable);
 
 	FRandomStream Rng(Semilla);
+	RngHackeables = FRandomStream(Semilla * 7919 + 17);
 
 	const float TotalX = ManzanasX * TamanoManzana + (ManzanasX + 1) * AnchoCalle;
 	const float TotalY = ManzanasY * TamanoManzana + (ManzanasY + 1) * AnchoCalle;
@@ -171,6 +180,29 @@ void AGreyboxCityGenerator::GenerarManzana(FRandomStream& Rng, const FVector2D& 
 	if (AlturaAcera > 0.f)
 	{
 		AddCaja(Aceras, FVector(Origen.X + B * 0.5f, Origen.Y + B * 0.5f, AlturaAcera * 0.5f), FVector(B, B, AlturaAcera));
+	}
+
+	// Farolas (hackeables de prueba) en las esquinas de la acera, con el brazo hacia el cruce.
+	if (bFarolas)
+	{
+		for (const float SX : { 0.f, 1.f })
+		{
+			for (const float SY : { 0.f, 1.f })
+			{
+				if (RngHackeables.FRand() >= ProbFarola)
+				{
+					continue;
+				}
+				const FVector2D Esq = Origen + FVector2D(SX * B, SY * B);
+				const FVector2D Dentro(SX > 0.f ? -1.f : 1.f, SY > 0.f ? -1.f : 1.f);
+				const FVector2D Pie = Esq + Dentro * 70.f;
+				const FVector2D Fuera = (-Dentro).GetSafeNormal();
+				const float Yaw = FMath::RadiansToDegrees(FMath::Atan2(Fuera.Y, Fuera.X));
+				AddCajaSobre(Hackeables, FVector(Pie, AlturaAcera), FVector(25.f, 25.f, AlturaFarola));
+				AddCajaSobre(Hackeables, FVector(Pie + Fuera * 80.f, AlturaAcera + AlturaFarola - 20.f), FVector(170.f, 14.f, 14.f), Yaw);
+				AddCajaSobre(Hackeables, FVector(Pie + Fuera * 160.f, AlturaAcera + AlturaFarola - 35.f), FVector(50.f, 30.f, 18.f), Yaw);
+			}
+		}
 	}
 
 	const float Interior = B - 2.f * AnchoAcera;
@@ -421,10 +453,11 @@ void AGreyboxCityGenerator::GenerarTramoCalle(FRandomStream& Rng, const FVector2
 			}
 			Ocupado.Add(P);
 
-			AddCajaSobre(Obstaculos, FVector(P, 0.f), TamContenedor, YawCalle);
+			UInstancedStaticMeshComponent* DestinoContenedor = RngHackeables.FRand() < ProbContenedorHackeable ? Hackeables.Get() : Obstaculos.Get();
+			AddCajaSobre(DestinoContenedor, FVector(P, 0.f), TamContenedor, YawCalle);
 			if (Rng.FRand() < ProbApilar)
 			{
-				AddCajaSobre(Obstaculos, FVector(P + Dir * Rng.FRandRange(-60.f, 60.f), TamContenedor.Z), TamContenedor, YawCalle + Rng.FRandRange(-6.f, 6.f));
+				AddCajaSobre(DestinoContenedor, FVector(P + Dir * Rng.FRandRange(-60.f, 60.f), TamContenedor.Z), TamContenedor, YawCalle + Rng.FRandRange(-6.f, 6.f));
 			}
 			if (bRampa)
 			{

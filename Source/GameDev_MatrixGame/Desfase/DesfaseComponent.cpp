@@ -2,9 +2,13 @@
 
 #include "Desfase/DesfaseComponent.h"
 #include "Camera/CameraComponent.h"
+#include "Engine/World.h"
 #include "GameFramework/Actor.h"
-#include "Kismet/GameplayStatics.h"
 #include "Misc/App.h"
+#include "Poderes/BandaComponent.h"
+#include "Tiempo/TimeDilationSubsystem.h"
+
+const FName UDesfaseComponent::FuenteTiempo(TEXT("Desfase"));
 
 UDesfaseComponent::UDesfaseComponent()
 {
@@ -16,12 +20,10 @@ void UDesfaseComponent::BeginPlay()
 {
 	Super::BeginPlay();
 
-	Banda = BandaMax;
-	TiempoDesdeDesactivar = EsperaRecarga;
-
 	if (AActor* Owner = GetOwner())
 	{
 		Camara = Owner->FindComponentByClass<UCameraComponent>();
+		Banda = Owner->FindComponentByClass<UBandaComponent>();
 	}
 
 	if (Camara)
@@ -36,8 +38,6 @@ void UDesfaseComponent::BeginPlay()
 		PP.VignetteIntensity = VinetaDesfase;
 		Camara->PostProcessBlendWeight = 0.f;
 	}
-
-	OnBandaChanged.Broadcast(Banda, BandaMax);
 }
 
 void UDesfaseComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
@@ -45,20 +45,26 @@ void UDesfaseComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
 	if (bActivo)
 	{
 		bActivo = false;
-		AplicarDilatacion(false);
+		if (UTimeDilationSubsystem* Tiempo = GetWorld() ? GetWorld()->GetSubsystem<UTimeDilationSubsystem>() : nullptr)
+		{
+			Tiempo->QuitarDilatacion(FuenteTiempo);
+		}
 	}
 	Super::EndPlay(EndPlayReason);
 }
 
 void UDesfaseComponent::ActivarDesfase()
 {
-	if (bActivo || Banda < BandaMinimaActivar)
+	if (bActivo || (Banda && Banda->GetBanda() < BandaMinimaActivar))
 	{
 		return;
 	}
 
 	bActivo = true;
-	AplicarDilatacion(true);
+	if (UTimeDilationSubsystem* Tiempo = GetWorld()->GetSubsystem<UTimeDilationSubsystem>())
+	{
+		Tiempo->PedirDilatacion(FuenteTiempo, DilatacionMundo, VelocidadEfectivaJugador, GetOwner());
+	}
 	OnDesfaseStarted.Broadcast();
 }
 
@@ -70,8 +76,10 @@ void UDesfaseComponent::DesactivarDesfase()
 	}
 
 	bActivo = false;
-	TiempoDesdeDesactivar = 0.f;
-	AplicarDilatacion(false);
+	if (UTimeDilationSubsystem* Tiempo = GetWorld()->GetSubsystem<UTimeDilationSubsystem>())
+	{
+		Tiempo->QuitarDilatacion(FuenteTiempo);
+	}
 	OnDesfaseEnded.Broadcast();
 }
 
@@ -91,24 +99,12 @@ void UDesfaseComponent::TickComponent(float DeltaTime, ELevelTick TickType, FAct
 {
 	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
 
-	// DeltaTime llega dilatado; la Banda y el fundido van en tiempo real.
+	// DeltaTime llega dilatado; el gasto y el fundido van en tiempo real.
 	const float DeltaReal = static_cast<float>(FApp::GetDeltaTime());
 
-	if (bActivo)
+	if (bActivo && Banda && !Banda->Drenar(GastoPorSegundo * DeltaReal))
 	{
-		SetBanda(Banda - GastoPorSegundo * DeltaReal);
-		if (Banda <= 0.f)
-		{
-			DesactivarDesfase();
-		}
-	}
-	else
-	{
-		TiempoDesdeDesactivar += DeltaReal;
-		if (TiempoDesdeDesactivar >= EsperaRecarga && Banda < BandaMax)
-		{
-			SetBanda(Banda + RecargaPorSegundo * DeltaReal);
-		}
+		DesactivarDesfase();
 	}
 
 	const float Objetivo = bActivo ? 1.f : 0.f;
@@ -120,32 +116,11 @@ void UDesfaseComponent::TickComponent(float DeltaTime, ELevelTick TickType, FAct
 	}
 }
 
-void UDesfaseComponent::AplicarDilatacion(bool bDesfase)
-{
-	const float Mundo = bDesfase ? DilatacionMundo : 1.f;
-	UGameplayStatics::SetGlobalTimeDilation(this, Mundo);
-
-	if (AActor* Owner = GetOwner())
-	{
-		Owner->CustomTimeDilation = bDesfase ? VelocidadEfectivaJugador / DilatacionMundo : 1.f;
-	}
-}
-
 void UDesfaseComponent::AplicarPostProceso(float Alpha)
 {
 	if (Camara)
 	{
 		// SmoothStep para que la entrada y la salida no sean lineales.
 		Camara->PostProcessBlendWeight = FMath::SmoothStep(0.f, 1.f, Alpha);
-	}
-}
-
-void UDesfaseComponent::SetBanda(float NuevaBanda)
-{
-	NuevaBanda = FMath::Clamp(NuevaBanda, 0.f, BandaMax);
-	if (NuevaBanda != Banda)
-	{
-		Banda = NuevaBanda;
-		OnBandaChanged.Broadcast(Banda, BandaMax);
 	}
 }

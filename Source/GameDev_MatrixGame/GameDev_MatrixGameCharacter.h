@@ -12,6 +12,9 @@ class UCameraComponent;
 class UInputAction;
 class UInputMappingContext;
 class UDesfaseComponent;
+class UBandaComponent;
+class UCapaCodigoComponent;
+class UParkourComponent;
 struct FInputActionValue;
 
 DECLARE_LOG_CATEGORY_EXTERN(LogTemplateCharacter, Log, All);
@@ -36,7 +39,19 @@ class AGameDev_MatrixGameCharacter : public ACharacter
 	/** Desfase (tiempo bala) */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components", meta = (AllowPrivateAccess = "true"))
 	UDesfaseComponent* Desfase;
-	
+
+	/** Banda: recurso compartido por los poderes */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components", meta = (AllowPrivateAccess = "true"))
+	UBandaComponent* Banda;
+
+	/** Capa Código */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components", meta = (AllowPrivateAccess = "true"))
+	UCapaCodigoComponent* CapaCodigo;
+
+	/** Salto de fallo y escalada */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components", meta = (AllowPrivateAccess = "true"))
+	UParkourComponent* Parkour;
+
 protected:
 
 	/** Jump Input Action */
@@ -59,7 +74,11 @@ protected:
 	UPROPERTY(EditAnywhere, Category="Input")
 	TSoftObjectPtr<UInputAction> DesfaseAction;
 
-	/** Mapping Context con las teclas del Desfase (Q / LB). Si no se asigna se usa IMC_Desfase. */
+	/** Capa Código Input Action (pulsar para entrar/salir). Si no se asigna se usa IA_CapaCodigo. */
+	UPROPERTY(EditAnywhere, Category="Input")
+	TSoftObjectPtr<UInputAction> CapaCodigoAction;
+
+	/** Mapping Context de los poderes (Q / LB Desfase, E / RB capa Código). Si no se asigna se usa IMC_Desfase. */
 	UPROPERTY(EditAnywhere, Category="Input")
 	TSoftObjectPtr<UInputMappingContext> DesfaseMappingContext;
 
@@ -85,8 +104,20 @@ protected:
 	UPROPERTY(Transient)
 	TObjectPtr<UInputMappingContext> DesfaseContextCargado;
 
+	UPROPERTY(Transient)
+	TObjectPtr<UInputAction> CapaCodigoActionCargada;
+
 	/** Called for desfase input */
 	void ToggleDesfase();
+
+	/** Called for capa Código input */
+	void ToggleCapaCodigo();
+
+	/** Salto de fallo / escalada al aterrizar */
+	virtual void Landed(const FHitResult& Hit) override;
+
+	/** Coyote time del parkour */
+	virtual void OnMovementModeChanged(EMovementMode PrevMovementMode, uint8 PreviousCustomMode = 0) override;
 
 protected:
 
@@ -124,5 +155,9 @@ public:
 
 	/** Returns Desfase subobject **/
 	FORCEINLINE UDesfaseComponent* GetDesfase() const { return Desfase; }
+
+	FORCEINLINE UBandaComponent* GetBanda() const { return Banda; }
+	FORCEINLINE UCapaCodigoComponent* GetCapaCodigo() const { return CapaCodigo; }
+	FORCEINLINE UParkourComponent* GetParkour() const { return Parkour; }
 };
 

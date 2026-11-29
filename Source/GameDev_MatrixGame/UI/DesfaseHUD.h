@@ -7,7 +7,7 @@
 #include "DesfaseHUD.generated.h"
 
 /**
- * Barra de Banda abajo a la izquierda y el texto "DESFASE" mientras está activo.
+ * Barra de Banda abajo a la izquierda y los textos "DESFASE" / "CAPA CÓDIGO" mientras están activos.
  */
 UCLASS()
 class ADesfaseHUD : public AHUD
@@ -36,5 +36,8 @@ protected:
 	FLinearColor ColorActivo = FLinearColor(1.f, 0.f, 0.85f, 1.f);
 
 	UPROPERTY(EditAnywhere, Category="HUD")
-	FLinearColor ColorFondo = FLinearColor(0.f, 0.f, 0.f, 0.55f);
+	FLinearColor ColorCapaCodigo = FLinearColor(0.f, 0.95f, 1.f, 1.f);
+
+	UPROPERTY(EditAnywhere, Category="HUD")
+	FLinearColor ColorFondo =FLinearColor(0.f, 0.f, 0.f, 0.55f);
 };

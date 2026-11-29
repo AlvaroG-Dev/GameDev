@@ -129,6 +129,31 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Greybox|Obstaculos", meta=(ClampMin="100"))
 	float AlturaPasarela = 550.f;
 
+	// --- Hackeables (prueba para la capa Código) ---
+
+	/** Marca objetos como hackeables: Render CustomDepth con stencil 1 (se ven en magenta en la capa Código). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Greybox|Hackeables")
+	bool bMarcarHackeables = true;
+
+	/** Probabilidad de que un contenedor sea hackeable. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Greybox|Hackeables", meta=(ClampMin="0", ClampMax="1"))
+	float ProbContenedorHackeable = 0.5f;
+
+	/** Pone farolas (hackeables) en las esquinas de las manzanas. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Greybox|Hackeables")
+	bool bFarolas = true;
+
+	/** Probabilidad de farola en cada esquina. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Greybox|Hackeables", meta=(ClampMin="0", ClampMax="1"))
+	float ProbFarola = 0.75f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Greybox|Hackeables", meta=(ClampMin="100"))
+	float AlturaFarola = 600.f;
+
+	/** Valor de stencil de los hackeables. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Greybox|Hackeables", meta=(ClampMin="0", ClampMax="255"))
+	int32 StencilHackeable = 1;
+
 	// --- Materiales ---
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Greybox|Materiales")
@@ -159,7 +184,14 @@ protected:
 	UPROPERTY(VisibleAnywhere, Category="Greybox|Componentes")
 	TObjectPtr<UInstancedStaticMeshComponent> Obstaculos;
 
+	/** Objetos hackeables de prueba (CustomDepth + stencil). */
+	UPROPERTY(VisibleAnywhere, Category="Greybox|Componentes")
+	TObjectPtr<UInstancedStaticMeshComponent> Hackeables;
+
 private:
+	/** Aleatoriedad aparte para los hackeables, para no cambiar la ciudad al tocar sus opciones. */
+	FRandomStream RngHackeables;
+
 	void Generar();
 
 	/** Añade un cubo con su centro en Centro y tamaño Tam (cm), en espacio local. */
