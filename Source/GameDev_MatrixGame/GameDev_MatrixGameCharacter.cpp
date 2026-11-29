@@ -186,6 +186,12 @@ void AGameDev_MatrixGameCharacter::ToggleCapaCodigo()
 {
 	if (CapaCodigo)
 	{
+		// Desfase y capa Código son excluyentes: entrar en uno apaga el otro
+		// (no se suman gastos de Banda ni se apilan ralentizaciones).
+		if (!CapaCodigo->IsActiva() && Desfase && Desfase->IsDesfaseActivo())
+		{
+			Desfase->DesactivarDesfase();
+		}
 		CapaCodigo->Alternar();
 	}
 }
@@ -259,6 +265,11 @@ void AGameDev_MatrixGameCharacter::ToggleDesfase()
 {
 	if (Desfase)
 	{
+		// Excluyente con la capa Código (ver ToggleCapaCodigo)
+		if (!Desfase->IsDesfaseActivo() && CapaCodigo && CapaCodigo->IsActiva())
+		{
+			CapaCodigo->Desactivar();
+		}
 		Desfase->AlternarDesfase();
 	}
 }
