@@ -67,6 +67,18 @@ if ia_hack_nueva or imc_nuevo:
     eal.save_loaded_asset(imc, only_if_is_dirty=False)
 log("Entrada del hackeo lista")
 
+# --- Interacción normal con F (H2) ------------------------------------------
+
+ia_int, ia_int_nueva = get_or_create("IA_Interactuar", "/Game/Input/Actions", unreal.InputAction, unreal.InputAction_Factory())
+ia_int.set_editor_property("value_type", unreal.InputActionValueType.BOOLEAN)
+ia_int.set_editor_property("action_description", "Interactuar: abrir, coger, entrar")
+eal.save_loaded_asset(ia_int, only_if_is_dirty=False)
+if ia_int_nueva or imc_nuevo:
+    imc.map_key(ia_int, make_key("F"))
+    imc.map_key(ia_int, make_key("Gamepad_FaceButton_Left"))
+    eal.save_loaded_asset(imc, only_if_is_dirty=False)
+log("Entrada de interaccion lista")
+
 # --- Materiales de los objetos hackeables (H2) -------------------------------
 
 mel_obj = unreal.MaterialEditingLibrary
@@ -261,7 +273,7 @@ gen.set_folder_path("Ciudad")
 gen.regenerar()
 
 start_loc = gen.get_punto_salida() + unreal.Vector(0, 0, 120)
-spawn(unreal.PlayerStart, start_loc, unreal.Rotator(roll=0, pitch=0, yaw=90), "PlayerStart")
+spawn(unreal.PlayerStart, start_loc, unreal.Rotator(roll=0, pitch=0, yaw=-90), "PlayerStart")
 
 # Zona de pruebas junto a la salida: bloques para escalar (1,6 m y 2,1 m) y un hackeable.
 cubo = eal.load_asset("/Engine/BasicShapes/Cube")
@@ -284,25 +296,75 @@ bloque("Prueba_Escalada_160", unreal.Vector(0, 500, 0), unreal.Vector(300, 200, 
 bloque("Prueba_Escalada_260", unreal.Vector(0, 750, 0), unreal.Vector(300, 300, 260))
 bloque("Prueba_Escalada_210", unreal.Vector(-450, 500, 0), unreal.Vector(250, 250, 210))
 
-# Recorrido de hackeo (H2), detrás de la salida (hacia -Y): escalón -> contenedor -> plataforma
-# -> Subir -> Puente -> tejado del Edificio_Prueba (7 m, no se puede escalar).
+# Mini golpe (H2): tienda en el tramo de calle al -Y de la salida (el generador lo deja despejado).
+# Ruta A: anular la cámara trasera y abrir la puerta de servicio.
+# Ruta B: subir con la carga de la grúa al tejado y bajar por la trampilla.
 
 
-def hackeable(clase, label, offset, yaw=0.0):
+def hackeable(clase, label, offset, yaw=0.0, props=None):
     cls = unreal.load_class(None, "/Script/GameDev_MatrixGame." + clase)
     a = spawn(cls, base + offset, unreal.Rotator(roll=0, pitch=0, yaw=yaw), label)
-    a.set_folder_path("Pruebas/Hackeo")
+    a.set_folder_path("Golpe")
+    for k, v in (props or {}).items():
+        a.set_editor_property(k, v)
     return a
 
 
-bloque("Prueba_Escalon_160", unreal.Vector(0, -700, 0), unreal.Vector(300, 200, 160))
-hackeable("ContenedorHackeable", "Prueba_Contenedor", unreal.Vector(0, -1103, 129.5), 90.0)
-hackeable("PlataformaHackeable", "Prueba_Plataforma", unreal.Vector(0, -1556, 400), 0.0)
-bloque("Edificio_Prueba", unreal.Vector(0, -2756, 0), unreal.Vector(600, 600, 700))
-hackeable("PersianaHackeable", "Prueba_Persiana", unreal.Vector(0, -2456, 0), 90.0)
-hackeable("FarolaHackeable", "Prueba_Farola", unreal.Vector(-550, -1000, 0), 0.0)
-hackeable("ContenedorHackeable", "Prueba_Contenedor_Lanzar", unreal.Vector(450, -450, 129.5), 0.0)
+def caja(label, centro_xy, z0, size):
+    """Caja con la base en z0 (relativo a la salida)."""
+    return bloque(label, unreal.Vector(centro_xy[0], centro_xy[1], z0), size)
 
+
+# Tienda: x -500..500, y -2600..-1800, 4 m de alto, muros de 20 cm.
+caja("Tienda_Frente_Izq", (-325, -1810), 0, unreal.Vector(350, 20, 400))
+caja("Tienda_Frente_Der", (325, -1810), 0, unreal.Vector(350, 20, 400))
+caja("Tienda_Frente_Dintel", (0, -1810), 280, unreal.Vector(300, 20, 120))
+caja("Tienda_Fondo_Izq", (-405, -2590), 0, unreal.Vector(190, 20, 400))
+caja("Tienda_Fondo_Der", (155, -2590), 0, unreal.Vector(690, 20, 400))
+caja("Tienda_Fondo_Dintel", (-250, -2590), 240, unreal.Vector(120, 20, 160))
+caja("Tienda_Lado_Izq", (-490, -2200), 0, unreal.Vector(20, 800, 400))
+caja("Tienda_Lado_Der", (490, -2200), 0, unreal.Vector(20, 800, 400))
+# Tejado (400-420) con un hueco de 140 x 140 para la trampilla en (-300, -2300).
+caja("Tienda_Tejado_A", (0, -2485), 400, unreal.Vector(1000, 230, 20))
+caja("Tienda_Tejado_B", (0, -2015), 400, unreal.Vector(1000, 430, 20))
+caja("Tienda_Tejado_C", (-435, -2300), 400, unreal.Vector(130, 140, 20))
+caja("Tienda_Tejado_D", (135, -2300), 400, unreal.Vector(730, 140, 20))
+caja("Tienda_Mostrador", (0, -2350), 0, unreal.Vector(220, 60, 100))
+hackeable("Trampilla", "Tienda_Trampilla", unreal.Vector(-300, -2300, 420))
+hackeable("BolsaDinero", "Tienda_Botin", unreal.Vector(0, -2350, 100))
+hackeable("PuertaHackeable", "Tienda_Persiana", unreal.Vector(0, -1800, 0), 90.0,
+          {"tipo": unreal.TipoPuerta.PERSIANA, "ancho": 300.0, "alto": 280.0, "cerrada_con_llave": True, "alarma_al_abrir": True})
+hackeable("PuertaHackeable", "Tienda_PuertaServicio", unreal.Vector(-250, -2600, 0), -90.0,
+          {"tipo": unreal.TipoPuerta.PUERTA, "ancho": 120.0, "alto": 240.0, "cerrada_con_llave": True})
+hackeable("CajeroHackeable", "Tienda_Cajero", unreal.Vector(350, -1800, 0), 90.0)
+
+# Cámaras: una en el callejón trasero (vigila la puerta de servicio) y otra en la fachada (vigila el cajero).
+caja("Poste_CamaraTrasera", (700, -2650), 0, unreal.Vector(20, 20, 330))
+hackeable("CamaraSeguridad", "Camara_Callejon", unreal.Vector(700, -2650, 340), 177.0)
+caja("Poste_CamaraFrente", (-650, -1650), 0, unreal.Vector(20, 20, 330))
+hackeable("CamaraSeguridad", "Camara_Fachada", unreal.Vector(-650, -1650, 340), -8.0)
+
+# Grúa de obra: la carga empieza abajo en (800, -700); Girar la lleva sobre el tejado.
+hackeable("GruaObra", "Grua_Obra", unreal.Vector(800, -1900, 0), 90.0)
+
+# Coche aparcado mirando hacia la valla del callejón oeste (Soltar freno la rompe).
+hackeable("CocheAparcado", "Coche_Aparcado", unreal.Vector(-650, -1100, 55), -90.0)
+for i, x in enumerate((-650, -950, -1150)):
+    hackeable("BarreraLigera", "Valla_Oeste_%d" % i, unreal.Vector(x, -1750, 0), 90.0)
+
+# Contenedor suelto para probar Lanzar y Congelar.
+hackeable("ContenedorHackeable", "Contenedor_Suelto", unreal.Vector(450, -450, 129.5), 0.0)
+
+# Punto de recogida a ~80 m y la misión.
+hackeable("PuntoRecogida", "Punto_Recogida", unreal.Vector(0, -9800, 200))
+objetivos = []
+for id_, texto in (("Botin", "Saca el dinero de la caja de la tienda"), ("Recogida", "Llega al punto de recogida")):
+    o = unreal.ObjetivoGolpe()
+    o.set_editor_property("id", id_)
+    o.set_editor_property("texto", texto)
+    objetivos.append(o)
+hackeable("MisionGolpe", "Mision_Tienda", unreal.Vector(0, 0, 300), 0.0,
+          {"titulo": "Golpe a la tienda", "objetivos": objetivos})
 # Atardecer bajo: sol a ~7 grados sobre el horizonte, cálido.
 sun = spawn(unreal.DirectionalLight, unreal.Vector(0, 0, 3000), unreal.Rotator(roll=0, pitch=-7, yaw=-130), "Sol_Atardecer")
 sun.set_folder_path("Iluminacion")

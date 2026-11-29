@@ -1,16 +1,19 @@
-// Objetos hackeables de prueba del H2: contenedor, farola, persiana y plataforma.
+// Objetos hackeables: contenedor, puerta/persiana, elevador de obra, grúa, cámara, coche y cajero.
 
 #pragma once
 
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
 #include "Hackeo/HackeableComponent.h"
+#include "Interaccion/InteraccionComponent.h"
 #include "ObjetosHackeables.generated.h"
 
-class UStaticMeshComponent;
-class UStaticMesh;
+class UBoxComponent;
 class UMaterialInterface;
 class UPointLightComponent;
+class USpotLightComponent;
+class UStaticMesh;
+class UStaticMeshComponent;
 
 /** Base común: componente de hackeo, cubo básico y utilidades. */
 UCLASS(Abstract)
@@ -27,10 +30,13 @@ protected:
 	/** Crea un cubo (100 uu) escalado a Tam (cm) con la base en BaseRelativa. */
 	UStaticMeshComponent* CrearCaja(const TCHAR* Nombre, USceneComponent* Padre, const FVector& Tam, const FVector& BaseRelativa);
 
-	/** Dirección horizontal hacia la que mira la cámara del instigador. */
+	/** Dirección hacia la que mira la cámara del instigador. */
 	static FVector DireccionCamara(AActor* Instigador, bool bHorizontal);
 
 	static UMaterialInterface* CargarMaterial(const TCHAR* Ruta);
+
+	/** Aplica el material base de greybox a todas las mallas. */
+	void AplicarMaterialBase();
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Hackeo")
 	TObjectPtr<UHackeableComponent> Hackeable;
@@ -39,10 +45,9 @@ protected:
 	TObjectPtr<UStaticMesh> Cubo;
 };
 
-/**
- * Contenedor: Lanzar (impulso hacia donde mira la cámara, con física temporal),
- * Fantasma (el jugador lo atraviesa y se ve semitransparente) y Congelar (se queda quieto).
- */
+// -----------------------------------------------------------------------------
+
+/** Contenedor: Lanzar (impulso hacia donde mira la cámara, con física temporal) y Congelar (se queda quieto, también en el aire). */
 UCLASS()
 class AContenedorHackeable : public AObjetoHackeable
 {
@@ -53,20 +58,14 @@ public:
 
 	virtual void EjecutarAccionHackeo(FName Accion, AActor* Instigador) override;
 
-	/** Velocidad que se le da al lanzarlo (cm/s), en la dirección de la cámara. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Contenedor")
 	float VelocidadLanzar = 1800.f;
 
-	/** Componente vertical extra al lanzarlo (cm/s). */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Contenedor")
 	float VelocidadLanzarArriba = 500.f;
 
-	/** Segundos con física tras lanzarlo. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Contenedor")
 	float DuracionFisica = 6.f;
-
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Contenedor")
-	float DuracionFantasma = 5.f;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Contenedor")
 	float DuracionCongelar = 6.f;
@@ -76,10 +75,8 @@ protected:
 
 private:
 	void Lanzar(AActor* Instigador);
-	void Fantasma();
 	void Congelar();
 	void FinFisica();
-	void FinFantasma();
 	void FinCongelar();
 
 	UPROPERTY(VisibleAnywhere, Category="Contenedor")
@@ -89,7 +86,6 @@ private:
 	TObjectPtr<UMaterialInterface> MaterialOriginal;
 
 	FTimerHandle TimerFisica;
-	FTimerHandle TimerFantasma;
 	FTimerHandle TimerCongelar;
 	bool bCongelado = false;
 	bool bFisicaTrasCongelar = false;
@@ -97,180 +93,408 @@ private:
 	FVector VelocidadAngularGuardada = FVector::ZeroVector;
 };
 
-/** Farola: Apagar (8 s), Parpadeo (solo visual por ahora) y Reventar (chispas y apagada para siempre). */
+// -----------------------------------------------------------------------------
+
+UENUM(BlueprintType)
+enum class ETipoPuerta : uint8
+{
+	Puerta,
+	Persiana
+};
+
+/**
+ * Puerta de servicio o persiana de tienda.
+ * - Con F se abre o cierra si no está cerrada con llave (desde dentro siempre se puede).
+ * - Hackeo: Abrir (quita la llave y abre) y Bloquear (cierra y no se puede abrir un rato).
+ * - bAlarmaAlAbrir: abrirla por la fuerza (hackeo) salta la alarma (persiana con sensor).
+ * El actor mira hacia +X (hacia fuera); el panel es de Ancho x Alto.
+ */
 UCLASS()
-class AFarolaHackeable : public AObjetoHackeable
+class APuertaHackeable : public AObjetoHackeable, public IInteractuable
 {
 	GENERATED_BODY()
 
 public:
-	AFarolaHackeable();
+	APuertaHackeable();
 
 	virtual void EjecutarAccionHackeo(FName Accion, AActor* Instigador) override;
-	virtual bool PuedeEjecutarAccionHackeo(FName Accion) const override { return !bReventada; }
+	virtual bool PuedeEjecutarAccionHackeo(FName Accion) const override;
+	virtual FText GetTextoInteraccion(AActor* Quien) const override;
+	virtual void Interactuar(AActor* Quien) override;
+	virtual bool PuedeUsarse(AActor* Quien) const override;
+	virtual FVector GetPuntoInteraccion() const override;
 	virtual void OnConstruction(const FTransform& Transform) override;
 	virtual void Tick(float DeltaSeconds) override;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Farola", meta=(ClampMin="100"))
-	float AlturaPoste = 600.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Puerta")
+	ETipoPuerta Tipo = ETipoPuerta::Puerta;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Farola")
-	float DuracionApagar = 8.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Puerta")
+	float Ancho = 120.f;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Farola")
-	float DuracionParpadeo = 5.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Puerta")
+	float Alto = 240.f;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Farola")
-	int32 NumChispas = 12;
+	/** Cerrada con llave: desde fuera no se abre con F. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Puerta")
+	bool bCerradaConLlave = true;
+
+	/** Si se abre hackeándola, salta la alarma. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Puerta")
+	bool bAlarmaAlAbrir = false;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Puerta")
+	float DuracionBloqueo = 20.f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Puerta")
+	float DuracionMovimiento = 0.6f;
+
+protected:
+	virtual void BeginPlay() override;
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
+
+private:
+	void Colocar();
+	bool EstaDentro(const AActor* Quien) const;
+	void FinBloqueo();
+
+	UPROPERTY(VisibleAnywhere, Category="Puerta")
+	TObjectPtr<USceneComponent> Bisagra;
+
+	UPROPERTY(VisibleAnywhere, Category="Puerta")
+	TObjectPtr<UStaticMeshComponent> Panel;
+
+	UPROPERTY(VisibleAnywhere, Category="Puerta")
+	TObjectPtr<UStaticMeshComponent> Candado;
+
+	FTimerHandle TimerBloqueo;
+	bool bAbierta = false;
+	bool bBloqueada = false;
+	float Apertura = 0.f;
+};
+
+// -----------------------------------------------------------------------------
+
+/** Plataforma elevadora de obra: Subir y Bajar (pasos de 3 m). El origen es la cara de arriba. */
+UCLASS()
+class AElevadorObra : public AObjetoHackeable
+{
+	GENERATED_BODY()
+
+public:
+	AElevadorObra();
+
+	virtual void EjecutarAccionHackeo(FName Accion, AActor* Instigador) override;
+	virtual bool PuedeEjecutarAccionHackeo(FName Accion) const override;
+	virtual void Tick(float DeltaSeconds) override;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Elevador")
+	float Paso = 300.f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Elevador")
+	int32 NivelesArriba = 3;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Elevador")
+	float DuracionMovimiento = 1.2f;
+
+protected:
+	virtual void BeginPlay() override;
+
+private:
+	UPROPERTY(VisibleAnywhere, Category="Elevador")
+	TObjectPtr<USceneComponent> Raiz;
+
+	UPROPERTY(VisibleAnywhere, Category="Elevador")
+	TObjectPtr<USceneComponent> Cesta;
+
+	UPROPERTY(VisibleAnywhere, Category="Elevador")
+	TObjectPtr<UStaticMeshComponent> Tablero;
+
+	UPROPERTY(VisibleAnywhere, Category="Elevador")
+	TObjectPtr<UStaticMeshComponent> Tijera;
+
+	float AlturaDesde = 0.f;
+	float AlturaHasta = 0.f;
+	float TiempoMovimiento = 0.f;
+	bool bMoviendo = false;
+	int32 Nivel = 0;
+};
+
+// -----------------------------------------------------------------------------
+
+/**
+ * Grúa de obra con una carga colgada (un palé grande sobre el que se puede ir).
+ * - Elevar: sube o baja la carga entre AlturaAbajo y AlturaArriba.
+ * - Girar: gira la pluma 90° (la carga se mueve con ella; sirve de ascensor y de puente).
+ * - Soltar: la carga cae con física (para abrir paso o romper algo); al rato cuelga una nueva.
+ * La pluma empieza mirando hacia +X del actor.
+ */
+UCLASS()
+class AGruaObra : public AObjetoHackeable
+{
+	GENERATED_BODY()
+
+public:
+	AGruaObra();
+
+	virtual void EjecutarAccionHackeo(FName Accion, AActor* Instigador) override;
+	virtual bool PuedeEjecutarAccionHackeo(FName Accion) const override;
+	virtual void OnConstruction(const FTransform& Transform) override;
+	virtual void Tick(float DeltaSeconds) override;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Grua")
+	float AlturaMastil = 1600.f;
+
+	/** Distancia de la carga al mástil (cm). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Grua")
+	float Radio = 1200.f;
+
+	/** Altura de la cara de arriba de la carga abajo y arriba (cm, desde la base). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Grua")
+	float AlturaAbajo = 45.f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Grua")
+	float AlturaArriba = 470.f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Grua")
+	float DuracionElevar = 2.f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Grua")
+	float DuracionGiro = 2.5f;
+
+	/** Segundos hasta que cuelga una carga nueva tras soltarla. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Grua")
+	float TiempoNuevaCarga = 10.f;
 
 protected:
 	virtual void BeginPlay() override;
 
 private:
 	void Colocar();
-	void SetLuz(bool bEncendida);
+	void NuevaCarga();
 
-	UPROPERTY(VisibleAnywhere, Category="Farola")
-	TObjectPtr<UStaticMeshComponent> Poste;
+	UPROPERTY(VisibleAnywhere, Category="Grua")
+	TObjectPtr<UStaticMeshComponent> Mastil;
 
-	UPROPERTY(VisibleAnywhere, Category="Farola")
-	TObjectPtr<UStaticMeshComponent> Brazo;
+	UPROPERTY(VisibleAnywhere, Category="Grua")
+	TObjectPtr<USceneComponent> Giro;
 
-	UPROPERTY(VisibleAnywhere, Category="Farola")
-	TObjectPtr<UStaticMeshComponent> Cabeza;
+	UPROPERTY(VisibleAnywhere, Category="Grua")
+	TObjectPtr<UStaticMeshComponent> Pluma;
 
-	UPROPERTY(VisibleAnywhere, Category="Farola")
-	TObjectPtr<UPointLightComponent> Luz;
+	UPROPERTY(VisibleAnywhere, Category="Grua")
+	TObjectPtr<UStaticMeshComponent> Contrapluma;
 
-	FTimerHandle TimerApagar;
-	float IntensidadBase = 0.f;
-	float ParpadeoRestante = 0.f;
-	float SiguienteCambio = 0.f;
-	bool bReventada = false;
+	UPROPERTY(VisibleAnywhere, Category="Grua")
+	TObjectPtr<UStaticMeshComponent> Cable;
+
+	UPROPERTY(VisibleAnywhere, Category="Grua")
+	TObjectPtr<UStaticMeshComponent> Carga;
+
+	float AlturaCarga = 0.f;
+	float AlturaObjetivo = 0.f;
+	float AlturaInicio = 0.f;
+	float TiempoElevar = 0.f;
+	bool bElevando = false;
+
+	float GiroActual = 0.f;
+	float GiroObjetivo = 0.f;
+	float GiroInicio = 0.f;
+	float TiempoGiro = 0.f;
+	bool bGirando = false;
+
+	bool bSinCarga = false;
+	FTimerHandle TimerCarga;
 };
 
-/** Persiana o puerta en un bajo: Abrir, Bloquear (cerrada y sin poder abrirse) y Borrar (desaparece 5 s). */
+// -----------------------------------------------------------------------------
+
+/**
+ * Cámara de seguridad con cono de visión real (Alcance, AnguloVision). Si ve al jugador,
+ * sube la detección en el UGolpeSubsystem; al llenarse, alerta.
+ * Hackeo: Bucle (no detecta durante un rato), Girar (90°) y Apagar.
+ */
 UCLASS()
-class APersianaHackeable : public AObjetoHackeable
+class ACamaraSeguridad : public AObjetoHackeable
 {
 	GENERATED_BODY()
 
 public:
-	APersianaHackeable();
+	ACamaraSeguridad();
 
 	virtual void EjecutarAccionHackeo(FName Accion, AActor* Instigador) override;
 	virtual bool PuedeEjecutarAccionHackeo(FName Accion) const override;
 	virtual void Tick(float DeltaSeconds) override;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Persiana")
-	float Ancho = 300.f;
+	/** Si ahora mismo vigila (no está apagada ni en bucle). */
+	bool EstaOperativa() const { return !bApagada && BucleRestante <= 0.f; }
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Persiana")
-	float Alto = 280.f;
+	/** Nivel de detección propio (0-1). */
+	float GetDeteccion() const { return Deteccion; }
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Persiana")
-	float DuracionBloqueo = 10.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Camara")
+	float Alcance = 1500.f;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Persiana")
-	float DuracionBorrar = 5.f;
+	/** Ángulo total del cono (grados). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Camara")
+	float AnguloVision = 60.f;
 
-	/** Segundos que tarda en abrirse o cerrarse. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Persiana")
-	float DuracionMovimiento = 0.6f;
+	/** Inclinación hacia abajo (grados). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Camara")
+	float Inclinacion = 20.f;
 
-private:
-	void FinBloqueo();
-	void FinBorrar();
+	/** Segundos viendo al jugador hasta detectarlo del todo. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Camara")
+	float TiempoDeteccion = 1.f;
 
-	UPROPERTY(VisibleAnywhere, Category="Persiana")
-	TObjectPtr<UStaticMeshComponent> Panel;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Camara")
+	float DuracionBucle = 10.f;
 
-	UPROPERTY(VisibleAnywhere, Category="Persiana")
-	TObjectPtr<UStaticMeshComponent> Candado;
-
-	FTimerHandle TimerBloqueo;
-	FTimerHandle TimerBorrar;
-	bool bAbierta = false;
-	bool bBloqueada = false;
-	bool bBorrada = false;
-	float Apertura = 0.f;
-};
-
-/** Plataforma: Subir (+3 m), Bajar (-3 m) y Puente (pasarela de 8 m hacia delante durante 10 s). */
-UCLASS()
-class APlataformaHackeable : public AObjetoHackeable
-{
-	GENERATED_BODY()
-
-public:
-	APlataformaHackeable();
-
-	virtual void EjecutarAccionHackeo(FName Accion, AActor* Instigador) override;
-	virtual bool PuedeEjecutarAccionHackeo(FName Accion) const override;
-	virtual void Tick(float DeltaSeconds) override;
-
-	/** Desplazamiento de Subir / Bajar (cm). */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Plataforma")
-	float Paso = 300.f;
-
-	/** Niveles por encima y por debajo de la posición inicial. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Plataforma")
-	int32 NivelesArriba = 3;
-
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Plataforma")
-	int32 NivelesAbajo = 1;
-
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Plataforma")
-	float DuracionMovimiento = 1.f;
-
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Plataforma")
-	float LargoPuente = 800.f;
-
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Plataforma")
-	float DuracionPuente = 10.f;
-
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Plataforma")
-	float DuracionExtenderPuente = 0.5f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Camara")
+	float DuracionApagada = 30.f;
 
 protected:
 	virtual void BeginPlay() override;
 
 private:
-	void Mover(int32 Delta);
-	void ExtenderPuente(AActor* Instigador);
-	void RecogerPuente();
+	bool VeAlJugador() const;
+	void ActualizarLuz();
 
-	UPROPERTY(VisibleAnywhere, Category="Plataforma")
-	TObjectPtr<USceneComponent> Raiz;
+	UPROPERTY(VisibleAnywhere, Category="Camara")
+	TObjectPtr<UStaticMeshComponent> Soporte;
 
-	UPROPERTY(VisibleAnywhere, Category="Plataforma")
-	TObjectPtr<UStaticMeshComponent> Tablero;
+	UPROPERTY(VisibleAnywhere, Category="Camara")
+	TObjectPtr<USceneComponent> Cabezal;
 
-	UPROPERTY(VisibleAnywhere, Category="Plataforma")
-	TObjectPtr<UStaticMeshComponent> Puente;
+	UPROPERTY(VisibleAnywhere, Category="Camara")
+	TObjectPtr<UStaticMeshComponent> Cuerpo;
 
-	FVector PosicionInicial = FVector::ZeroVector;
-	FVector Origen = FVector::ZeroVector;
-	FVector Destino = FVector::ZeroVector;
-	float TiempoMovimiento = 0.f;
-	bool bMoviendo = false;
-	int32 Nivel = 0;
+	UPROPERTY(VisibleAnywhere, Category="Camara")
+	TObjectPtr<USpotLightComponent> Cono;
 
-	FTimerHandle TimerPuente;
-	float ExtensionPuente = 0.f;
-	float ObjetivoPuente = 0.f;
-	FVector DireccionPuente = FVector::ForwardVector;
+	float Deteccion = 0.f;
+	float BucleRestante = 0.f;
+	bool bApagada = false;
+	FTimerHandle TimerApagada;
+	float GiroDesde = 0.f;
+	float GiroHasta = 0.f;
+	float TiempoGiro = 1.f;
+	bool bViendo = false;
 };
 
-/** Chispa de la farola reventada: cubito con física que desaparece solo. */
+// -----------------------------------------------------------------------------
+
+/**
+ * Coche aparcado (greybox, sin conducción).
+ * Hackeo: Abrir (desbloquea; luego F para entrar y salir), Alarma (sirena y luces: distracción)
+ * y Soltar freno (rueda con un empujón; puede romper una barrera ligera).
+ * El coche mira hacia +X.
+ */
 UCLASS()
-class AChispaHackeo : public AActor
+class ACocheAparcado : public AObjetoHackeable, public IInteractuable
 {
 	GENERATED_BODY()
 
 public:
-	AChispaHackeo();
+	ACocheAparcado();
 
-	UPROPERTY(VisibleAnywhere, Category="Chispa")
-	TObjectPtr<UStaticMeshComponent> Malla;
+	virtual void EjecutarAccionHackeo(FName Accion, AActor* Instigador) override;
+	virtual bool PuedeEjecutarAccionHackeo(FName Accion) const override;
+	virtual FText GetTextoInteraccion(AActor* Quien) const override;
+	virtual void Interactuar(AActor* Quien) override;
+	virtual bool PuedeUsarse(AActor* Quien) const override;
+	virtual void Tick(float DeltaSeconds) override;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Coche")
+	float VelocidadEmpujon = 900.f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Coche")
+	float DuracionAlarma = 10.f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Coche")
+	float RadioDistraccion = 2500.f;
+
+	UFUNCTION()
+	void AlGolpear(UPrimitiveComponent* Propio, AActor* Otro, UPrimitiveComponent* OtroComp, FVector Impulso, const FHitResult& Hit);
+
+protected:
+	virtual void BeginPlay() override;
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
+
+private:
+	void Entrar(AActor* Quien);
+	void Salir();
+
+	UPROPERTY(VisibleAnywhere, Category="Coche")
+	TObjectPtr<UBoxComponent> Chasis;
+
+	UPROPERTY(VisibleAnywhere, Category="Coche")
+	TObjectPtr<UStaticMeshComponent> Carroceria;
+
+	UPROPERTY(VisibleAnywhere, Category="Coche")
+	TObjectPtr<UStaticMeshComponent> Cabina;
+
+	UPROPERTY(VisibleAnywhere, Category="Coche")
+	TArray<TObjectPtr<UStaticMeshComponent>> Ruedas;
+
+	UPROPERTY(VisibleAnywhere, Category="Coche")
+	TObjectPtr<UPointLightComponent> LuzIzquierda;
+
+	UPROPERTY(VisibleAnywhere, Category="Coche")
+	TObjectPtr<UPointLightComponent> LuzDerecha;
+
+	TWeakObjectPtr<AActor> Conductor;
+	bool bAbierto = false;
+	bool bFrenoSuelto = false;
+	float AlarmaRestante = 0.f;
+	float SiguientePitido = 0.f;
+	float Parpadeo = 0.f;
+};
+
+// -----------------------------------------------------------------------------
+
+/**
+ * Cajero automático: Extraer (tarda TiempoExtraccion, da dinero entre DineroMin y DineroMax,
+ * genera mucho Ruido y, si hay una cámara operativa cerca, salta la alarma). Se vacía.
+ */
+UCLASS()
+class ACajeroHackeable : public AObjetoHackeable
+{
+	GENERATED_BODY()
+
+public:
+	ACajeroHackeable();
+
+	virtual void EjecutarAccionHackeo(FName Accion, AActor* Instigador) override;
+	virtual bool PuedeEjecutarAccionHackeo(FName Accion) const override;
+	virtual void Tick(float DeltaSeconds) override;
+
+	/** Progreso de la extracción en curso (0-1), o -1 si no hay. */
+	float GetProgreso() const { return ExtraccionRestante > 0.f ? 1.f - ExtraccionRestante / TiempoExtraccion : -1.f; }
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Cajero")
+	float TiempoExtraccion = 3.f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Cajero")
+	int32 DineroMin = 50;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Cajero")
+	int32 DineroMax = 200;
+
+	/** Distancia a la que una cámara operativa "ve" la extracción. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Cajero")
+	float RadioCamaras = 2000.f;
+
+protected:
+	virtual void BeginPlay() override;
+
+private:
+	UPROPERTY(VisibleAnywhere, Category="Cajero")
+	TObjectPtr<UStaticMeshComponent> Cuerpo;
+
+	UPROPERTY(VisibleAnywhere, Category="Cajero")
+	TObjectPtr<UStaticMeshComponent> Pantalla;
+
+	float ExtraccionRestante = 0.f;
+	bool bVacio = false;
 };

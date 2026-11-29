@@ -15,7 +15,8 @@
 #include "InputAction.h"
 #include "InputMappingContext.h"
 #include "InputCoreTypes.h"
-#include "Poderes/BandaComponent.h"
+#include "Poderes/RuidoComponent.h"
+#include "Interaccion/InteraccionComponent.h"
 #include "Poderes/CapaCodigoComponent.h"
 #include "Movimiento/ParkourComponent.h"
 #include "AbilitySystemComponent.h"
@@ -24,6 +25,8 @@
 #include "Poderes/PoderesAttributeSet.h"
 #include "Poderes/PoderesTags.h"
 #include "EngineUtils.h"
+#include "Containers/Ticker.h"
+#include "Hackeo/HackeableComponent.h"
 
 AGameDev_MatrixGameCharacter::AGameDev_MatrixGameCharacter()
 {
@@ -63,7 +66,8 @@ AGameDev_MatrixGameCharacter::AGameDev_MatrixGameCharacter()
 	Desfase = CreateDefaultSubobject<UDesfaseComponent>(TEXT("Desfase"));
 
 	// Poderes y movimiento
-	Banda = CreateDefaultSubobject<UBandaComponent>(TEXT("Banda"));
+	Ruido = CreateDefaultSubobject<URuidoComponent>(TEXT("Ruido"));
+	Interaccion = CreateDefaultSubobject<UInteraccionComponent>(TEXT("Interaccion"));
 	CapaCodigo = CreateDefaultSubobject<UCapaCodigoComponent>(TEXT("CapaCodigo"));
 	Parkour = CreateDefaultSubobject<UParkourComponent>(TEXT("Parkour"));
 	Hackeo = CreateDefaultSubobject<UHackeoComponent>(TEXT("Hackeo"));
@@ -79,6 +83,7 @@ AGameDev_MatrixGameCharacter::AGameDev_MatrixGameCharacter()
 		UGA_Hackeo::StaticClass(),
 	};
 	HackeoAction = TSoftObjectPtr<UInputAction>(FSoftObjectPath(TEXT("/Game/Input/Actions/IA_Hackeo.IA_Hackeo")));
+	InteractuarAction = TSoftObjectPtr<UInputAction>(FSoftObjectPath(TEXT("/Game/Input/Actions/IA_Interactuar.IA_Interactuar")));
 
 	// Assets de entrada de los poderes (creados en /Game/Input)
 	DesfaseAction = TSoftObjectPtr<UInputAction>(FSoftObjectPath(TEXT("/Game/Input/Actions/IA_Desfase.IA_Desfase")));
@@ -117,6 +122,9 @@ void AGameDev_MatrixGameCharacter::SetupPlayerInputComponent(UInputComponent* Pl
 		EnhancedInputComponent->BindAction(HackeoActionCargada, ETriggerEvent::Started, this, &AGameDev_MatrixGameCharacter::HackeoPulsado);
 		EnhancedInputComponent->BindAction(HackeoActionCargada, ETriggerEvent::Completed, this, &AGameDev_MatrixGameCharacter::HackeoSoltado);
 		EnhancedInputComponent->BindAction(HackeoActionCargada, ETriggerEvent::Canceled, this, &AGameDev_MatrixGameCharacter::HackeoSoltado);
+
+		// Interacción normal (F / X)
+		EnhancedInputComponent->BindAction(InteractuarActionCargada, ETriggerEvent::Started, this, &AGameDev_MatrixGameCharacter::InteractuarPulsado);
 	}
 	else
 	{
@@ -232,6 +240,14 @@ void AGameDev_MatrixGameCharacter::ToggleCapaCodigo()
 	}
 }
 
+void AGameDev_MatrixGameCharacter::InteractuarPulsado()
+{
+	if (Interaccion)
+	{
+		Interaccion->Interactuar();
+	}
+}
+
 void AGameDev_MatrixGameCharacter::HackeoPulsado()
 {
 	if (Hackeo)
@@ -300,14 +316,23 @@ void AGameDev_MatrixGameCharacter::CargarEntradaDesfase()
 	{
 		HackeoActionCargada = HackeoAction.LoadSynchronous();
 	}
+	if (!InteractuarActionCargada)
+	{
+		InteractuarActionCargada = InteractuarAction.LoadSynchronous();
+	}
 	if (!DesfaseContextCargado)
 	{
 		DesfaseContextCargado = DesfaseMappingContext.LoadSynchronous();
 	}
 
 	// Si falta algún asset, se crea todo en memoria para que los poderes funcionen igualmente.
-	if (!DesfaseActionCargada || !CapaCodigoActionCargada || !HackeoActionCargada)
+	if (!DesfaseActionCargada || !CapaCodigoActionCargada || !HackeoActionCargada || !InteractuarActionCargada)
 	{
+		if (!InteractuarActionCargada)
+		{
+			InteractuarActionCargada = NewObject<UInputAction>(this, TEXT("IA_Interactuar_Runtime"));
+			InteractuarActionCargada->ValueType = EInputActionValueType::Boolean;
+		}
 		if (!HackeoActionCargada)
 		{
 			HackeoActionCargada = NewObject<UInputAction>(this, TEXT("IA_Hackeo_Runtime"));
@@ -336,6 +361,8 @@ void AGameDev_MatrixGameCharacter::CargarEntradaDesfase()
 		DesfaseContextCargado->MapKey(CapaCodigoActionCargada, EKeys::Gamepad_RightShoulder);
 		DesfaseContextCargado->MapKey(HackeoActionCargada, EKeys::RightMouseButton);
 		DesfaseContextCargado->MapKey(HackeoActionCargada, EKeys::Gamepad_LeftTrigger);
+		DesfaseContextCargado->MapKey(InteractuarActionCargada, EKeys::F);
+		DesfaseContextCargado->MapKey(InteractuarActionCargada, EKeys::Gamepad_FaceButton_Left);
 	}
 }
 
@@ -419,4 +446,73 @@ void AGameDev_MatrixGameCharacter::DebugIr(const FString& Nombre)
 	FVector Origen, Extension;
 	Objetivo->GetActorBounds(true, Origen, Extension);
 	SetActorLocation(FVector(Origen.X, Origen.Y, Origen.Z + Extension.Z + 120.f), false, nullptr, ETeleportType::TeleportPhysics);
+}
+
+void AGameDev_MatrixGameCharacter::DebugTeleport(float X, float Y, float Z)
+{
+	SetActorLocation(FVector(X, Y, Z), false, nullptr, ETeleportType::TeleportPhysics);
+}
+
+void AGameDev_MatrixGameCharacter::DebugMirarPunto(float X, float Y, float Z)
+{
+	if (AController* C = GetController())
+	{
+		C->SetControlRotation((FVector(X, Y, Z) - CameraBoom->GetComponentLocation()).Rotation());
+	}
+}
+
+void AGameDev_MatrixGameCharacter::DebugTras(float Segundos, const FString& Comando)
+{
+	const FString Cmd = Comando.Replace(TEXT("_"), TEXT(" "));
+	TWeakObjectPtr<AGameDev_MatrixGameCharacter> Debil(this);
+	FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([Debil, Cmd](float)
+	{
+		if (AGameDev_MatrixGameCharacter* Yo = Debil.Get())
+		{
+			if (APlayerController* PC = Cast<APlayerController>(Yo->GetController()))
+			{
+				PC->ConsoleCommand(Cmd);
+			}
+		}
+		return false;
+	}), Segundos);
+}
+
+void AGameDev_MatrixGameCharacter::DebugHackear(const FString& Nombre, int32 Indice)
+{
+	AActor* Objetivo = BuscarActorDepuracion(GetWorld(), Nombre);
+	UHackeableComponent* H = Objetivo ? Objetivo->FindComponentByClass<UHackeableComponent>() : nullptr;
+	if (!H || !Hackeo || !AbilitySystem)
+	{
+		UE_LOG(LogGameDev_MatrixGame, Warning, TEXT("DebugHackear: no se encuentra '%s'"), *Nombre);
+		return;
+	}
+	if (!AbilitySystem->HasMatchingGameplayTag(PoderesTags::Estado_EnCapa))
+	{
+		AbilitySystem->TryActivateAbilityByClass(UGA_CapaCodigo::StaticClass());
+	}
+	Hackeo->ForzarAccion(H, Indice);
+}
+
+void AGameDev_MatrixGameCharacter::DebugInteractuar()
+{
+	InteractuarPulsado();
+}
+
+void AGameDev_MatrixGameCharacter::DebugCapa()
+{
+	ToggleCapaCodigo();
+}
+void AGameDev_MatrixGameCharacter::DebugRueda(const FString& Nombre, int32 Indice)
+{
+	AActor* Objetivo = BuscarActorDepuracion(GetWorld(), Nombre);
+	UHackeableComponent* H = Objetivo ? Objetivo->FindComponentByClass<UHackeableComponent>() : nullptr;
+	if (H && Hackeo)
+	{
+		if (AbilitySystem && !AbilitySystem->HasMatchingGameplayTag(PoderesTags::Estado_EnCapa))
+		{
+			AbilitySystem->TryActivateAbilityByClass(UGA_CapaCodigo::StaticClass());
+		}
+		Hackeo->DebugAbrirRueda(H, Indice);
+	}
 }

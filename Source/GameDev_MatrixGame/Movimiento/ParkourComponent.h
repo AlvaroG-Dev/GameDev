@@ -7,7 +7,6 @@
 #include "ParkourComponent.generated.h"
 
 class ACharacter;
-class UBandaComponent;
 class UCapaCodigoComponent;
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE(FOnSaltoFallo);
@@ -17,7 +16,7 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE(FOnEscaladaIniciada);
  * Parkour básico para el personaje:
  *
  * - Salto de fallo: en el aire, al pulsar salto otra vez, impulso vertical + gravedad baja
- *   durante un momento, gastando Banda. Una vez por salto (se recupera al aterrizar).
+ *   durante un momento; genera Ruido. Una vez por salto (se recupera al aterrizar).
  * - Escalada de bordes: si hay un borde delante a una altura alcanzable, la cápsula sube
  *   hasta él interpolada (sin animación). Se intenta al pulsar salto y automáticamente
  *   al caer contra un borde mientras se empuja hacia delante.
@@ -50,7 +49,7 @@ public:
 	UFUNCTION(BlueprintPure, Category="Parkour")
 	bool EstaEscalando() const { return bEscalando; }
 
-	/** Hace el salto de fallo (impulso, gravedad baja y glitch). Lo llama UGA_SaltoFallo tras pagar la Banda. */
+	/** Hace el salto de fallo (impulso, gravedad baja y glitch). Lo llama UGA_SaltoFallo. */
 	void EjecutarSaltoFallo();
 
 	UPROPERTY(BlueprintAssignable, Category="Parkour")
@@ -73,9 +72,9 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Parkour|Salto de fallo", meta=(ClampMin="0", Units="s"))
 	float DuracionGravedadBaja = 0.4f;
 
-	/** Banda que cuesta. */
+	/** Ruido que genera. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Parkour|Salto de fallo", meta=(ClampMin="0"))
-	float CosteSaltoFallo = 15.f;
+	float RuidoSaltoFallo = 10.f;
 
 	/** Saltos de fallo permitidos por salto (se recuperan al aterrizar). */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Parkour|Salto de fallo", meta=(ClampMin="0"))
@@ -132,9 +131,6 @@ private:
 
 	UPROPERTY(Transient)
 	TObjectPtr<ACharacter> Personaje;
-
-	UPROPERTY(Transient)
-	TObjectPtr<UBandaComponent> Banda;
 
 	UPROPERTY(Transient)
 	TObjectPtr<UCapaCodigoComponent> CapaCodigo;

@@ -8,7 +8,6 @@
 
 class UHackeableComponent;
 class UCapaCodigoComponent;
-class UBandaComponent;
 
 /**
  * Hackeo del jugador.
@@ -16,7 +15,7 @@ class UBandaComponent;
  * - Dentro de la capa Código traza desde la cámara (hasta DistanciaMaxima) y resalta el
  *   objeto hackeable apuntado.
  * - Mantener el botón de hackeo abre la rueda radial; el ratón o el stick eligen la acción
- *   por dirección y al soltar se confirma (UGA_Hackeo paga la Banda y la ejecuta).
+ *   por dirección y al soltar se confirma (UGA_Hackeo suma el Ruido y la ejecuta).
  */
 UCLASS(ClassGroup=(Gameplay), meta=(BlueprintSpawnableComponent))
 class UHackeoComponent : public UActorComponent
@@ -51,13 +50,16 @@ public:
 	/** Número de acciones que caben en la rueda. */
 	static constexpr int32 AccionesRueda = 3;
 
+	/** Ejecuta directamente una acción sobre un hackeable (sin rueda; para depuración). */
+	void ForzarAccion(UHackeableComponent* Objetivo, int32 Indice);
+
+	/** Abre la rueda sobre un objetivo con una acción elegida (para depuración y capturas). */
+	void DebugAbrirRueda(UHackeableComponent* Objetivo, int32 Indice);
+
 	// --- Para UGA_Hackeo ---
 	bool TieneAccionPendiente() const;
-	float GetCostePendiente() const;
+	float GetRuidoPendiente() const;
 	void EjecutarAccionPendiente();
-
-	/** Si hay Banda para la acción I del objetivo. */
-	bool HayBandaPara(int32 I) const;
 
 	/** Distancia máxima de hackeo desde la cámara (cm). */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Hackeo", meta=(ClampMin="0", Units="cm"))
@@ -90,9 +92,6 @@ private:
 
 	UPROPERTY(Transient)
 	TObjectPtr<UCapaCodigoComponent> CapaCodigo;
-
-	UPROPERTY(Transient)
-	TObjectPtr<UBandaComponent> Banda;
 
 	TWeakObjectPtr<UHackeableComponent> Objetivo;
 	bool bRuedaAbierta = false;

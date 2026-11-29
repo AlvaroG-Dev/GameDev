@@ -5,7 +5,7 @@
 #include "Engine/World.h"
 #include "GameFramework/Actor.h"
 #include "Misc/App.h"
-#include "Poderes/BandaComponent.h"
+#include "Poderes/RuidoComponent.h"
 #include "Tiempo/TimeDilationSubsystem.h"
 
 const FName UDesfaseComponent::FuenteTiempo(TEXT("Desfase"));
@@ -23,7 +23,7 @@ void UDesfaseComponent::BeginPlay()
 	if (AActor* Owner = GetOwner())
 	{
 		Camara = Owner->FindComponentByClass<UCameraComponent>();
-		Banda = Owner->FindComponentByClass<UBandaComponent>();
+		Ruido = Owner->FindComponentByClass<URuidoComponent>();
 	}
 
 	if (Camara)
@@ -55,7 +55,7 @@ void UDesfaseComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
 
 void UDesfaseComponent::ActivarDesfase()
 {
-	if (bActivo || (Banda && Banda->GetBanda() < BandaMinimaActivar))
+	if (bActivo)
 	{
 		return;
 	}
@@ -99,12 +99,12 @@ void UDesfaseComponent::TickComponent(float DeltaTime, ELevelTick TickType, FAct
 {
 	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
 
-	// DeltaTime llega dilatado; el gasto y el fundido van en tiempo real.
+	// DeltaTime llega dilatado; el Ruido y el fundido van en tiempo real.
 	const float DeltaReal = static_cast<float>(FApp::GetDeltaTime());
 
-	if (bActivo && Banda && !Banda->Drenar(GastoPorSegundo * DeltaReal))
+	if (bActivo && Ruido)
 	{
-		DesactivarDesfase();
+		Ruido->Generar(RuidoPorSegundo * DeltaReal);
 	}
 
 	const float Objetivo = bActivo ? 1.f : 0.f;

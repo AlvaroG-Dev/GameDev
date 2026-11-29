@@ -7,7 +7,7 @@
 #include "DesfaseComponent.generated.h"
 
 class UCameraComponent;
-class UBandaComponent;
+class URuidoComponent;
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE(FOnDesfaseStarted);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE(FOnDesfaseEnded);
@@ -15,10 +15,10 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE(FOnDesfaseEnded);
 /**
  * Desfase: ralentiza el mundo y deja al jugador moverse más rápido que él.
  *
- * - Gasta Banda (UBandaComponent del dueño) mientras está activo; se apaga solo si se acaba.
+ * - Genera Ruido (URuidoComponent del dueño) mientras está activo; la sobrecarga lo apaga.
  * - Pide la dilatación al UTimeDilationSubsystem (clave "Desfase"), que aplica la menor de
  *   todas las fuentes y compensa al jugador para que vaya a VelocidadEfectivaJugador.
- * - El gasto y el fundido visual van en tiempo real (sin dilatar).
+ * - El Ruido y el fundido visual van en tiempo real (sin dilatar).
  *
  * Lo activa y desactiva la habilidad UGA_Desfase (GAS), que se encarga de la exclusión con la
  * capa Código mediante GameplayTags; este componente aplica el efecto y los valores ajustables.
@@ -31,7 +31,7 @@ class UDesfaseComponent : public UActorComponent
 public:
 	UDesfaseComponent();
 
-	/** Activa el Desfase si hay Banda suficiente. */
+	/** Activa el Desfase. */
 	UFUNCTION(BlueprintCallable, Category="Desfase")
 	void ActivarDesfase();
 
@@ -52,15 +52,11 @@ public:
 	UPROPERTY(BlueprintAssignable, Category="Desfase")
 	FOnDesfaseEnded OnDesfaseEnded;
 
-	// --- Banda ---
+	// --- Ruido ---
 
-	/** Banda que se gasta por segundo (tiempo real) con el Desfase activo. */
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Desfase|Banda", meta=(ClampMin="0"))
-	float GastoPorSegundo = 20.f;
-
-	/** Banda mínima para poder activarlo. */
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Desfase|Banda", meta=(ClampMin="0"))
-	float BandaMinimaActivar = 5.f;
+	/** Ruido que genera por segundo (tiempo real) con el Desfase activo. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Desfase|Ruido", meta=(ClampMin="0"))
+	float RuidoPorSegundo = 12.f;
 
 	// --- Tiempo ---
 
@@ -105,7 +101,7 @@ private:
 	TObjectPtr<UCameraComponent> Camara;
 
 	UPROPERTY(Transient)
-	TObjectPtr<UBandaComponent> Banda;
+	TObjectPtr<URuidoComponent> Ruido;
 
 	bool bActivo = false;
 	float AlphaVisual = 0.f;

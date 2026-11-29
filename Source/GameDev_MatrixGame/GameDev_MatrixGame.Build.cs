@@ -17,6 +17,7 @@ public class GameDev_MatrixGame : ModuleRules
 			"GameplayAbilities",
 			"GameplayTags",
 			"GameplayTasks",
+			"PhysicsCore",
 			"AIModule",
 			"StateTreeModule",
 			"GameplayStateTreeModule",

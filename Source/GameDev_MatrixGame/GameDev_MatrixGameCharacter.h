@@ -13,7 +13,8 @@ class UCameraComponent;
 class UInputAction;
 class UInputMappingContext;
 class UDesfaseComponent;
-class UBandaComponent;
+class URuidoComponent;
+class UInteraccionComponent;
 class UCapaCodigoComponent;
 class UParkourComponent;
 class UHackeoComponent;
@@ -37,7 +38,7 @@ class AGameDev_MatrixGameCharacter : public ACharacter, public IAbilitySystemInt
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components", meta = (AllowPrivateAccess = "true"))
 	UAbilitySystemComponent* AbilitySystem;
 
-	/** GAS: atributos Banda y BandaMax */
+	/** GAS: atributos Ruido y RuidoMax */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components", meta = (AllowPrivateAccess = "true"))
 	UPoderesAttributeSet* AtributosPoderes;
 
@@ -57,9 +58,13 @@ class AGameDev_MatrixGameCharacter : public ACharacter, public IAbilitySystemInt
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components", meta = (AllowPrivateAccess = "true"))
 	UDesfaseComponent* Desfase;
 
-	/** Banda: recurso compartido por los poderes */
+	/** Ruido: lo que generan los poderes; al 100 % hay sobrecarga */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components", meta = (AllowPrivateAccess = "true"))
-	UBandaComponent* Banda;
+	URuidoComponent* Ruido;
+
+	/** Interacción normal con F */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components", meta = (AllowPrivateAccess = "true"))
+	UInteraccionComponent* Interaccion;
 
 	/** Capa Código */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components", meta = (AllowPrivateAccess = "true"))
@@ -99,6 +104,10 @@ protected:
 	UPROPERTY(EditAnywhere, Category="Input")
 	TSoftObjectPtr<UInputAction> HackeoAction;
 
+	/** Interactuar Input Action (F / X del mando). Si no se asigna se usa IA_Interactuar. */
+	UPROPERTY(EditAnywhere, Category="Input")
+	TSoftObjectPtr<UInputAction> InteractuarAction;
+
 	/** Habilidades que se conceden al empezar */
 	UPROPERTY(EditAnywhere, Category="Poderes")
 	TArray<TSubclassOf<UGameplayAbility>> HabilidadesIniciales;
@@ -134,6 +143,12 @@ protected:
 
 	UPROPERTY(Transient)
 	TObjectPtr<UInputAction> HackeoActionCargada;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UInputAction> InteractuarActionCargada;
+
+	/** Interacción con F */
+	void InteractuarPulsado();
 
 	/** Hackeo: abrir y cerrar la rueda */
 	void HackeoPulsado();
@@ -194,7 +209,8 @@ public:
 	/** Returns Desfase subobject **/
 	FORCEINLINE UDesfaseComponent* GetDesfase() const { return Desfase; }
 
-	FORCEINLINE UBandaComponent* GetBanda() const { return Banda; }
+	FORCEINLINE URuidoComponent* GetRuido() const { return Ruido; }
+	FORCEINLINE UInteraccionComponent* GetInteraccion() const { return Interaccion; }
 	FORCEINLINE UCapaCodigoComponent* GetCapaCodigo() const { return CapaCodigo; }
 	FORCEINLINE UParkourComponent* GetParkour() const { return Parkour; }
 	FORCEINLINE UHackeoComponent* GetHackeo() const { return Hackeo; }
@@ -206,6 +222,34 @@ public:
 	/** Depuración (consola): teletransporta al jugador encima del actor indicado. */
 	UFUNCTION(Exec)
 	void DebugIr(const FString& Nombre);
+
+	/** Depuración: teletransporta a un punto del mundo. */
+	UFUNCTION(Exec)
+	void DebugTeleport(float X, float Y, float Z);
+
+	/** Depuración: apunta la cámara a un punto del mundo. */
+	UFUNCTION(Exec)
+	void DebugMirarPunto(float X, float Y, float Z);
+
+	/** Depuración: ejecuta un comando de consola tras unos segundos reales ('_' hace de espacio). */
+	UFUNCTION(Exec)
+	void DebugTras(float Segundos, const FString& Comando);
+
+	/** Depuración: hackea la acción Indice del actor indicado (entra en la capa si hace falta). */
+	UFUNCTION(Exec)
+	void DebugHackear(const FString& Nombre, int32 Indice);
+
+	/** Depuración: abre la rueda de hackeo sobre un actor con una acción elegida. */
+	UFUNCTION(Exec)
+	void DebugRueda(const FString& Nombre, int32 Indice);
+
+	/** Depuración: interactúa (como pulsar F). */
+	UFUNCTION(Exec)
+	void DebugInteractuar();
+
+	/** Depuración: entra o sale de la capa Código. */
+	UFUNCTION(Exec)
+	void DebugCapa();
 
 	/** IAbilitySystemInterface */
 	virtual UAbilitySystemComponent* GetAbilitySystemComponent() const override { return AbilitySystem; }

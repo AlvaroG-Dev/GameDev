@@ -49,9 +49,9 @@ AGreyboxCityGenerator::AGreyboxCityGenerator()
 	Hackeables->SetCustomDepthStencilValue(1);
 
 	ClaseContenedor = AContenedorHackeable::StaticClass();
-	ClaseFarola = AFarolaHackeable::StaticClass();
-	ClasePersiana = APersianaHackeable::StaticClass();
-	ClasePlataforma = APlataformaHackeable::StaticClass();
+	ClasePersiana = APuertaHackeable::StaticClass();
+	ClaseElevador = AElevadorObra::StaticClass();
+	ClaseCoche = ACocheAparcado::StaticClass();
 }
 
 UInstancedStaticMeshComponent* AGreyboxCityGenerator::CrearISM(const TCHAR* Nombre)
@@ -106,9 +106,12 @@ void AGreyboxCityGenerator::CrearHackeables()
 		{
 			const FTransform T = Local * Mundo;
 			AActor* Nuevo = GetWorld()->SpawnActorDeferred<AActor>(Clase, FTransform(T.GetRotation(), T.GetLocation()), this, nullptr, Params.SpawnCollisionHandlingOverride);
-			if (AFarolaHackeable* Farola = Cast<AFarolaHackeable>(Nuevo))
+			if (APuertaHackeable* Persiana = Cast<APuertaHackeable>(Nuevo))
 			{
-				Farola->AlturaPoste = AlturaFarola;
+				// Persiana de tienda: cerrada con llave.
+				Persiana->Tipo = ETipoPuerta::Persiana;
+				Persiana->Ancho = 300.f;
+				Persiana->Alto = 280.f;
 			}
 			if (Nuevo)
 			{
@@ -117,9 +120,15 @@ void AGreyboxCityGenerator::CrearHackeables()
 		}
 	};
 	Crear(ClaseContenedor, PuntosContenedor);
-	Crear(ClaseFarola, PuntosFarola);
 	Crear(ClasePersiana, PuntosPersiana);
-	Crear(ClasePlataforma, PuntosPlataforma);
+	Crear(ClaseElevador, PuntosElevador);
+	Crear(ClaseCoche, PuntosCoche);
+}
+
+bool AGreyboxCityGenerator::EsTramoGolpe(int32 Columna, int32 Tramo) const
+{
+	// Tramo de calle en dirección -Y desde el cruce de salida (ver GetPuntoSalida).
+	return bDespejarZonaGolpe && Columna == ManzanasX / 2 && Tramo == ManzanasY / 2 - 1;
 }
 
 float AGreyboxCityGenerator::GetTamanoTotal() const
@@ -178,9 +187,9 @@ void AGreyboxCityGenerator::Generar()
 	FRandomStream Rng(Semilla);
 	RngHackeables = FRandomStream(Semilla * 7919 + 17);
 	PuntosContenedor.Reset();
-	PuntosFarola.Reset();
 	PuntosPersiana.Reset();
-	PuntosPlataforma.Reset();
+	PuntosElevador.Reset();
+	PuntosCoche.Reset();
 
 	const float TotalX = ManzanasX * TamanoManzana + (ManzanasX + 1) * AnchoCalle;
 	const float TotalY = ManzanasY * TamanoManzana + (ManzanasY + 1) * AnchoCalle;
@@ -206,6 +215,10 @@ void AGreyboxCityGenerator::Generar()
 		for (int32 J = 0; J < ManzanasY; ++J)
 		{
 			const float Y = Esquina.Y + AnchoCalle + J * Paso;
+			if (EsTramoGolpe(I, J))
+			{
+				continue; // la zona del golpe se monta a mano
+			}
 			GenerarTramoCalle(Rng, FVector2D(X, Y), FVector2D(0.f, 1.f), TamanoManzana);
 		}
 	}
@@ -237,7 +250,7 @@ void AGreyboxCityGenerator::GenerarManzana(FRandomStream& Rng, const FVector2D& 
 		AddCaja(Aceras, FVector(Origen.X + B * 0.5f, Origen.Y + B * 0.5f, AlturaAcera * 0.5f), FVector(B, B, AlturaAcera));
 	}
 
-	// Farolas (hackeables de prueba) en las esquinas de la acera, con el brazo hacia el cruce.
+	// Farolas (solo decorado) en las esquinas de la acera, con el brazo hacia el cruce.
 	if (bFarolas)
 	{
 		for (const float SX : { 0.f, 1.f })
@@ -253,10 +266,9 @@ void AGreyboxCityGenerator::GenerarManzana(FRandomStream& Rng, const FVector2D& 
 				const FVector2D Pie = Esq + Dentro * 70.f;
 				const FVector2D Fuera = (-Dentro).GetSafeNormal();
 				const float Yaw = FMath::RadiansToDegrees(FMath::Atan2(Fuera.Y, Fuera.X));
-				AddCajaSobre(Hackeables, FVector(Pie, AlturaAcera), FVector(25.f, 25.f, AlturaFarola));
-				AddCajaSobre(Hackeables, FVector(Pie + Fuera * 80.f, AlturaAcera + AlturaFarola - 20.f), FVector(170.f, 14.f, 14.f), Yaw);
-				AddCajaSobre(Hackeables, FVector(Pie + Fuera * 160.f, AlturaAcera + AlturaFarola - 35.f), FVector(50.f, 30.f, 18.f), Yaw);
-				PuntosFarola.Add(FTransform(FRotator(0.f, Yaw, 0.f), FVector(Pie, AlturaAcera)));
+				AddCajaSobre(Obstaculos, FVector(Pie, AlturaAcera), FVector(25.f, 25.f, AlturaFarola));
+				AddCajaSobre(Obstaculos, FVector(Pie + Fuera * 80.f, AlturaAcera + AlturaFarola - 20.f), FVector(170.f, 14.f, 14.f), Yaw);
+				AddCajaSobre(Obstaculos, FVector(Pie + Fuera * 160.f, AlturaAcera + AlturaFarola - 35.f), FVector(50.f, 30.f, 18.f), Yaw);
 			}
 		}
 	}
@@ -421,8 +433,8 @@ void AGreyboxCityGenerator::GenerarManzana(FRandomStream& Rng, const FVector2D& 
 		}
 	}
 
-	// Plataforma hackeable en la acera, delante de un edificio bajo del perímetro (Subir lleva al tejado).
-	if (AnchoAcera >= 300.f && RngHackeables.FRand() < ProbPlataforma)
+	// Elevador de obra en la acera, delante de un edificio bajo del perímetro (Subir lleva al tejado).
+	if (AnchoAcera >= 300.f && RngHackeables.FRand() < ProbElevador)
 	{
 		TArray<TPair<FVector2D, float>> Sitios; // centro de la plataforma y yaw hacia la calle
 		const float Fuera = 200.f;
@@ -442,8 +454,8 @@ void AGreyboxCityGenerator::GenerarManzana(FRandomStream& Rng, const FVector2D& 
 		{
 			const TPair<FVector2D, float>& S = Sitios[RngHackeables.RandRange(0, Sitios.Num() - 1)];
 			const float Tope = Base + 100.f;
-			PuntosPlataforma.Add(FTransform(FRotator(0.f, S.Value, 0.f), FVector(S.Key, Tope)));
-			AddCajaSobre(Hackeables, FVector(S.Key, Tope - 40.f), FVector(300.f, 300.f, 40.f), S.Value);
+			PuntosElevador.Add(FTransform(FRotator(0.f, S.Value, 0.f), FVector(S.Key, Base)));
+			AddCajaSobre(Hackeables, FVector(S.Key, Tope - 30.f), FVector(300.f, 300.f, 30.f), S.Value);
 		}
 	}
 
@@ -585,6 +597,22 @@ void AGreyboxCityGenerator::GenerarTramoCalle(FRandomStream& Rng, const FVector2
 		}
 	}
 
+	// Coche aparcado junto al bordillo (hackeable).
+	if (RngHackeables.FRand() < ProbCoche && Longitud > 1600.f)
+	{
+		const float T = RngHackeables.FRandRange(700.f, Longitud - 700.f);
+		const float Lado = (RngHackeables.FRand() < 0.5f ? 1.f : -1.f) * (MedioAncho - 160.f);
+		const FVector2D P = PuntoEn(T, Lado);
+		if (Libre(P, 700.f))
+		{
+			Ocupado.Add(P);
+			const float Yaw = YawCalle + (RngHackeables.FRand() < 0.5f ? 0.f : 180.f);
+			// El actor del coche tiene el origen en el centro del chasis (55 cm sobre el suelo).
+			PuntosCoche.Add(FTransform(FRotator(0.f, Yaw, 0.f), FVector(P, 55.f)));
+			AddCajaSobre(Hackeables, FVector(P, 0.f), FVector(450.f, 190.f, 140.f), Yaw);
+		}
+	}
+
 	// Bordillos altos / barreras y jardineras
 	if (Rng.FRand() < ProbBordillos)
 	{
@@ -621,6 +649,10 @@ void AGreyboxCityGenerator::GenerarPasarela(FRandomStream& Rng)
 	const float Paso = TamanoManzana + AnchoCalle;
 	const int32 Calle = Rng.RandRange(1, NCalles - 1);
 	const int32 Tramo = Rng.RandRange(0, NTramos - 1);
+	if (bColumna && EsTramoGolpe(Calle, Tramo))
+	{
+		return;
+	}
 	const float Along = AnchoCalle + Tramo * Paso + Rng.FRandRange(0.3f, 0.7f) * TamanoManzana;
 	const float Cross = Calle * Paso + AnchoCalle * 0.5f;
 

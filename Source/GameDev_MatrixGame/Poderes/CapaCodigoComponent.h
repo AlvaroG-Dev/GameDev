@@ -6,7 +6,7 @@
 #include "Components/ActorComponent.h"
 #include "CapaCodigoComponent.generated.h"
 
-class UBandaComponent;
+class URuidoComponent;
 class UMaterialInterface;
 class UMaterialInstanceDynamic;
 class UPostProcessComponent;
@@ -17,11 +17,12 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE(FOnCapaCodigoEnded);
 /**
  * Capa Código.
  *
- * - Pulsar para entrar o salir. Gasta Banda mientras está activa y sale sola si se acaba.
+ * - Genera Ruido mientras está activa (la sobrecarga la cierra).
  * - Pide dilatación al UTimeDilationSubsystem (clave "CapaCodigo"). Es excluyente con el Desfase.
  * - Visual: material de post-proceso M_PP_CapaCodigo (gris pizarra, bordes cian, hackeables
  *   con stencil 1 en magenta) en un PostProcessComponent propio, con transición y glitch.
- * - También ofrece un "pulso de glitch" corto que usan otros poderes (salto de fallo).
+ * - Ese mismo post-proceso sirve para los glitches de otros sistemas (salto de fallo,
+ *   distorsión por Ruido alto, sobrecarga).
  *
  * Lo activa y desactiva la habilidad UGA_CapaCodigo (GAS), que concede Estado.EnCapa
  * (requisito del hackeo) y cancela el Desfase.
@@ -40,15 +41,15 @@ public:
 	UFUNCTION(BlueprintCallable, Category="Capa Codigo")
 	void Desactivar();
 
-	UFUNCTION(BlueprintCallable, Category="Capa Codigo")
-	void Alternar();
-
 	UFUNCTION(BlueprintPure, Category="Capa Codigo")
 	bool IsActiva() const { return bActiva; }
 
 	/** Lanza un glitch visual corto (sin entrar en la capa). */
 	UFUNCTION(BlueprintCallable, Category="Capa Codigo")
-	void PulsoGlitch(float Duracion = 0.18f);
+	void PulsoGlitch(float Duracion = 0.18f, float Intensidad = -1.f);
+
+	/** Glitch de fondo continuo (0-1), por ejemplo por Ruido alto. */
+	void SetGlitchBase(float Valor) { GlitchBase = FMath::Clamp(Valor, 0.f, 1.f); }
 
 	UPROPERTY(BlueprintAssignable, Category="Capa Codigo")
 	FOnCapaCodigoStarted OnCapaCodigoStarted;
@@ -56,13 +57,9 @@ public:
 	UPROPERTY(BlueprintAssignable, Category="Capa Codigo")
 	FOnCapaCodigoEnded OnCapaCodigoEnded;
 
-	/** Banda que se gasta por segundo (tiempo real) con la capa activa. */
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Capa Codigo|Banda", meta=(ClampMin="0"))
-	float GastoPorSegundo = 6.f;
-
-	/** Banda mínima para poder entrar. */
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Capa Codigo|Banda", meta=(ClampMin="0"))
-	float BandaMinimaActivar = 3.f;
+	/** Ruido que genera por segundo (tiempo real) con la capa activa. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Capa Codigo|Ruido", meta=(ClampMin="0"))
+	float RuidoPorSegundo = 4.f;
 
 	/** Dilatación global del mundo con la capa activa. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Capa Codigo|Tiempo", meta=(ClampMin="0.01", ClampMax="1"))
@@ -80,7 +77,7 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Capa Codigo|Visual", meta=(ClampMin="0.01"))
 	float DuracionTransicion = 0.2f;
 
-	/** Intensidad máxima del glitch durante la transición (0-1). */
+	/** Intensidad del glitch de la transición (0-1). */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Capa Codigo|Visual", meta=(ClampMin="0", ClampMax="1"))
 	float IntensidadGlitch = 1.f;
 
@@ -104,7 +101,7 @@ private:
 	void ActualizarVisual();
 
 	UPROPERTY(Transient)
-	TObjectPtr<UBandaComponent> Banda;
+	TObjectPtr<URuidoComponent> Ruido;
 
 	UPROPERTY(Transient)
 	TObjectPtr<UPostProcessComponent> PostProceso;
@@ -116,5 +113,7 @@ private:
 	float Transicion = 0.f;
 	float GlitchRestante = 0.f;
 	float GlitchDuracion = 0.f;
+	float GlitchPulso = 1.f;
+	float GlitchBase = 0.f;
 	float TiempoReal = 0.f;
 };

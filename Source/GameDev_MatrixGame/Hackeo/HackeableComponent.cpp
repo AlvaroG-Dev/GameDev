@@ -60,7 +60,7 @@ void UHackeableComponent::SetApuntado(bool bNuevo)
 
 bool UHackeableComponent::PuedeEjecutar(int32 Indice) const
 {
-	if (!Acciones.IsValidIndex(Indice))
+	if (!Acciones.IsValidIndex(Indice) || EnfriamientoRestante > 0.f)
 	{
 		return false;
 	}
@@ -79,6 +79,7 @@ void UHackeableComponent::Ejecutar(int32 Indice, AActor* Instigador)
 		H->EjecutarAccionHackeo(Acciones[Indice].Id, Instigador);
 	}
 	GlitchRestante = DuracionGlitch;
+	EnfriamientoRestante = Enfriamiento;
 	SetComponentTickEnabled(true);
 	RefrescarResaltado();
 }
@@ -87,11 +88,19 @@ void UHackeableComponent::TickComponent(float DeltaTime, ELevelTick TickType, FA
 {
 	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
 
-	GlitchRestante -= static_cast<float>(FApp::GetDeltaTime());
-	if (GlitchRestante <= 0.f)
+	const float Dt = static_cast<float>(FApp::GetDeltaTime());
+	EnfriamientoRestante = FMath::Max(EnfriamientoRestante - Dt, 0.f);
+	if (GlitchRestante > 0.f)
 	{
-		GlitchRestante = 0.f;
+		GlitchRestante -= Dt;
+		if (GlitchRestante <= 0.f)
+		{
+			GlitchRestante = 0.f;
+			RefrescarResaltado();
+		}
+	}
+	if (GlitchRestante <= 0.f && EnfriamientoRestante <= 0.f)
+	{
 		SetComponentTickEnabled(false);
-		RefrescarResaltado();
 	}
 }

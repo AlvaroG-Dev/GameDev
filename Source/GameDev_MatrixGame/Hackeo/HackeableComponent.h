@@ -21,12 +21,12 @@ struct FAccionHackeo
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Hackeo")
 	FText Nombre;
 
-	/** Banda que cuesta. */
+	/** Ruido que genera. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Hackeo", meta=(ClampMin="0"))
-	float Coste = 10.f;
+	float Ruido = 10.f;
 
 	FAccionHackeo() = default;
-	FAccionHackeo(FName InId, const FText& InNombre, float InCoste) : Id(InId), Nombre(InNombre), Coste(InCoste) {}
+	FAccionHackeo(FName InId, const FText& InNombre, float InRuido) : Id(InId), Nombre(InNombre), Ruido(InRuido) {}
 };
 
 UINTERFACE(MinimalAPI, meta=(CannotImplementInterfaceInBlueprint))
@@ -73,6 +73,13 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Hackeo")
 	TArray<FAccionHackeo> Acciones;
 
+	/** Segundos (tiempo real) que tarda el objeto en poder volver a hackearse. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Hackeo", meta=(ClampMin="0"))
+	float Enfriamiento = 3.f;
+
+	/** Enfriamiento que queda (s). */
+	float GetEnfriamientoRestante() const { return EnfriamientoRestante; }
+
 	/** Duración del glitch sobre el objeto al ejecutar una acción (s, tiempo real). */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Hackeo", meta=(ClampMin="0"))
 	float DuracionGlitch = 0.35f;
@@ -107,4 +114,5 @@ private:
 
 	bool bApuntado = false;
 	float GlitchRestante = 0.f;
+	float EnfriamientoRestante = 0.f;
 };

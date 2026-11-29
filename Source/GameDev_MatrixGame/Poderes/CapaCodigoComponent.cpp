@@ -6,7 +6,7 @@
 #include "GameFramework/Actor.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Misc/App.h"
-#include "Poderes/BandaComponent.h"
+#include "Poderes/RuidoComponent.h"
 #include "Tiempo/TimeDilationSubsystem.h"
 
 const FName UCapaCodigoComponent::FuenteTiempo(TEXT("CapaCodigo"));
@@ -26,7 +26,7 @@ void UCapaCodigoComponent::BeginPlay()
 	{
 		return;
 	}
-	Banda = Owner->FindComponentByClass<UBandaComponent>();
+	Ruido = Owner->FindComponentByClass<URuidoComponent>();
 
 	// Post-proceso propio (independiente del de la cámara que usa el Desfase).
 	PostProceso = NewObject<UPostProcessComponent>(Owner, TEXT("PostProcesoCapaCodigo"));
@@ -66,7 +66,7 @@ void UCapaCodigoComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
 
 void UCapaCodigoComponent::Activar()
 {
-	if (bActiva || (Banda && Banda->GetBanda() < BandaMinimaActivar))
+	if (bActiva)
 	{
 		return;
 	}
@@ -94,22 +94,11 @@ void UCapaCodigoComponent::Desactivar()
 	OnCapaCodigoEnded.Broadcast();
 }
 
-void UCapaCodigoComponent::Alternar()
-{
-	if (bActiva)
-	{
-		Desactivar();
-	}
-	else
-	{
-		Activar();
-	}
-}
-
-void UCapaCodigoComponent::PulsoGlitch(float Duracion)
+void UCapaCodigoComponent::PulsoGlitch(float Duracion, float Intensidad)
 {
 	GlitchDuracion = FMath::Max(Duracion, 0.01f);
 	GlitchRestante = GlitchDuracion;
+	GlitchPulso = Intensidad >= 0.f ? Intensidad : IntensidadGlitch;
 }
 
 void UCapaCodigoComponent::TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction)
@@ -119,9 +108,9 @@ void UCapaCodigoComponent::TickComponent(float DeltaTime, ELevelTick TickType, F
 	const float DeltaReal = static_cast<float>(FApp::GetDeltaTime());
 	TiempoReal += DeltaReal;
 
-	if (bActiva && Banda && !Banda->Drenar(GastoPorSegundo * DeltaReal))
+	if (bActiva && Ruido)
 	{
-		Desactivar();
+		Ruido->Generar(RuidoPorSegundo * DeltaReal);
 	}
 
 	const float Objetivo = bActiva ? 1.f : 0.f;
@@ -139,9 +128,10 @@ void UCapaCodigoComponent::ActualizarVisual()
 		return;
 	}
 
-	// Glitch: campana que sube y baja durante el pulso.
+	// Glitch: campana que sube y baja durante el pulso, más el glitch de fondo.
 	const float T = GlitchDuracion > 0.f ? 1.f - GlitchRestante / GlitchDuracion : 1.f;
-	const float Glitch = GlitchRestante > 0.f ? IntensidadGlitch * FMath::Sin(T * PI) : 0.f;
+	const float Pulso = GlitchRestante > 0.f ? GlitchPulso * FMath::Sin(T * PI) : 0.f;
+	const float Glitch = FMath::Clamp(FMath::Max(Pulso, GlitchBase), 0.f, 1.f);
 
 	const bool bVisible = Transicion > 0.f || Glitch > 0.f;
 	PostProceso->BlendWeight = bVisible ? 1.f : 0.f;

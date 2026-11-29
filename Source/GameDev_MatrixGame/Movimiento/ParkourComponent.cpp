@@ -8,7 +8,6 @@
 #include "GameFramework/CharacterMovementComponent.h"
 #include "AbilitySystemComponent.h"
 #include "AbilitySystemGlobals.h"
-#include "Poderes/BandaComponent.h"
 #include "Poderes/CapaCodigoComponent.h"
 #include "Poderes/PoderesAbilities.h"
 
@@ -24,7 +23,6 @@ void UParkourComponent::BeginPlay()
 	Personaje = Cast<ACharacter>(GetOwner());
 	if (Personaje)
 	{
-		Banda = Personaje->FindComponentByClass<UBandaComponent>();
 		CapaCodigo = Personaje->FindComponentByClass<UCapaCodigoComponent>();
 		GravedadOriginal = Personaje->GetCharacterMovement()->GravityScale;
 	}
@@ -69,8 +67,8 @@ bool UParkourComponent::IntentarSaltoFallo()
 		return true; // ya gastado: no hace nada
 	}
 
-	// La habilidad UGA_SaltoFallo comprueba y paga la Banda y llama a EjecutarSaltoFallo.
-	// Sin Banda no ocurre nada.
+	// La habilidad UGA_SaltoFallo suma el Ruido y llama a EjecutarSaltoFallo.
+	// Durante la sobrecarga la habilidad está bloqueada y no ocurre nada.
 	if (UAbilitySystemComponent* ASC = UAbilitySystemGlobals::GetAbilitySystemComponentFromActor(Personaje))
 	{
 		ASC->TryActivateAbilityByClass(UGA_SaltoFallo::StaticClass());

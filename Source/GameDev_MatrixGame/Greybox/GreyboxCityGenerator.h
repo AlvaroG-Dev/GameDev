@@ -139,41 +139,49 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Greybox|Hackeables", meta=(ClampMin="0", ClampMax="1"))
 	float ProbContenedorHackeable = 0.5f;
 
-	/** Pone farolas (hackeables) en las esquinas de las manzanas. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Greybox|Hackeables")
+	/** Pone farolas (solo decorado) en las esquinas de las manzanas. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Greybox|Decorado")
 	bool bFarolas = true;
 
 	/** Probabilidad de farola en cada esquina. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Greybox|Hackeables", meta=(ClampMin="0", ClampMax="1"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Greybox|Decorado", meta=(ClampMin="0", ClampMax="1"))
 	float ProbFarola = 0.75f;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Greybox|Hackeables", meta=(ClampMin="100"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Greybox|Decorado", meta=(ClampMin="100"))
 	float AlturaFarola = 600.f;
+
+	/** Deja sin obstáculos el tramo de calle al -Y del cruce de salida (allí va la tienda del golpe). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Greybox|Hackeables")
+	bool bDespejarZonaGolpe = true;
 
 	/** Valor de stencil de la vista previa de los hackeables en el editor. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Greybox|Hackeables", meta=(ClampMin="0", ClampMax="255"))
 	int32 StencilHackeable = 1;
 
-	/** Probabilidad de persiana hackeable en la fachada de cada edificio del perímetro de la manzana. */
+	/** Probabilidad de persiana de tienda en la fachada de cada edificio del perímetro de la manzana. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Greybox|Hackeables", meta=(ClampMin="0", ClampMax="1"))
-	float ProbPersiana = 0.25f;
+	float ProbPersiana = 0.15f;
 
-	/** Probabilidad por manzana de una plataforma hackeable delante de un edificio bajo. */
+	/** Probabilidad por manzana de un elevador de obra delante de un edificio bajo (sirve para subir al tejado). */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Greybox|Hackeables", meta=(ClampMin="0", ClampMax="1"))
-	float ProbPlataforma = 0.5f;
+	float ProbElevador = 0.5f;
+
+	/** Probabilidad por tramo de calle de un coche aparcado. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Greybox|Hackeables", meta=(ClampMin="0", ClampMax="1"))
+	float ProbCoche = 0.35f;
 
 	/** Clases que se crean en juego en los puntos hackeables (en el editor se ve una vista previa). */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Greybox|Hackeables")
 	TSubclassOf<AActor> ClaseContenedor;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Greybox|Hackeables")
-	TSubclassOf<AActor> ClaseFarola;
-
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Greybox|Hackeables")
 	TSubclassOf<AActor> ClasePersiana;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Greybox|Hackeables")
-	TSubclassOf<AActor> ClasePlataforma;
+	TSubclassOf<AActor> ClaseElevador;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Greybox|Hackeables")
+	TSubclassOf<AActor> ClaseCoche;
 
 	// --- Materiales ---
 
@@ -216,19 +224,21 @@ protected:
 	TArray<FTransform> PuntosContenedor;
 
 	UPROPERTY()
-	TArray<FTransform> PuntosFarola;
-
-	UPROPERTY()
 	TArray<FTransform> PuntosPersiana;
 
 	UPROPERTY()
-	TArray<FTransform> PuntosPlataforma;
+	TArray<FTransform> PuntosElevador;
+
+	UPROPERTY()
+	TArray<FTransform> PuntosCoche;
 
 private:
 	/** Aleatoriedad aparte para los hackeables, para no cambiar la ciudad al tocar sus opciones. */
 	FRandomStream RngHackeables;
 
 	void CrearHackeables();
+
+	bool EsTramoGolpe(int32 Columna, int32 Tramo) const;
 
 	void Generar();
 

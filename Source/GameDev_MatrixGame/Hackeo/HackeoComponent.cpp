@@ -7,7 +7,6 @@
 #include "GameFramework/Controller.h"
 #include "GameFramework/Pawn.h"
 #include "Hackeo/HackeableComponent.h"
-#include "Poderes/BandaComponent.h"
 #include "Poderes/CapaCodigoComponent.h"
 #include "Poderes/PoderesAbilities.h"
 
@@ -22,7 +21,6 @@ void UHackeoComponent::BeginPlay()
 	if (AActor* Owner = GetOwner())
 	{
 		CapaCodigo = Owner->FindComponentByClass<UCapaCodigoComponent>();
-		Banda = Owner->FindComponentByClass<UBandaComponent>();
 	}
 }
 
@@ -214,9 +212,9 @@ bool UHackeoComponent::TieneAccionPendiente() const
 	return ObjetivoPendiente.IsValid() && ObjetivoPendiente->Acciones.IsValidIndex(AccionPendiente);
 }
 
-float UHackeoComponent::GetCostePendiente() const
+float UHackeoComponent::GetRuidoPendiente() const
 {
-	return TieneAccionPendiente() ? ObjetivoPendiente->Acciones[AccionPendiente].Coste : 0.f;
+	return TieneAccionPendiente() ? ObjetivoPendiente->Acciones[AccionPendiente].Ruido : 0.f;
 }
 
 void UHackeoComponent::EjecutarAccionPendiente()
@@ -227,12 +225,25 @@ void UHackeoComponent::EjecutarAccionPendiente()
 	}
 }
 
-bool UHackeoComponent::HayBandaPara(int32 I) const
+void UHackeoComponent::ForzarAccion(UHackeableComponent* InObjetivo, int32 Indice)
 {
-	const UHackeableComponent* Obj = Objetivo.Get();
-	if (!Obj || !Obj->Acciones.IsValidIndex(I))
+	if (!InObjetivo || !InObjetivo->PuedeEjecutar(Indice))
 	{
-		return false;
+		return;
 	}
-	return !Banda || Banda->GetBanda() >= Obj->Acciones[I].Coste;
+	ObjetivoPendiente = InObjetivo;
+	AccionPendiente = Indice;
+	if (UAbilitySystemComponent* ASC = UAbilitySystemGlobals::GetAbilitySystemComponentFromActor(GetOwner()))
+	{
+		ASC->TryActivateAbilityByClass(UGA_Hackeo::StaticClass());
+	}
+	ObjetivoPendiente.Reset();
+	AccionPendiente = INDEX_NONE;
+}
+void UHackeoComponent::DebugAbrirRueda(UHackeableComponent* InObjetivo, int32 Indice)
+{
+	SetObjetivo(InObjetivo);
+	bRuedaAbierta = InObjetivo != nullptr;
+	Seleccion = Indice;
+	Direccion = FVector2D::ZeroVector;
 }

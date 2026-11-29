@@ -15,4 +15,10 @@ namespace PoderesTags
 	// Estados que conceden las habilidades mientras están activas
 	UE_DECLARE_GAMEPLAY_TAG_EXTERN(Estado_EnDesfase);
 	UE_DECLARE_GAMEPLAY_TAG_EXTERN(Estado_EnCapa);
+
+	// Ruido al 100 %: bloquea todos los poderes durante unos segundos
+	UE_DECLARE_GAMEPLAY_TAG_EXTERN(Estado_Sobrecarga);
+
+	// SetByCaller del GameplayEffect de Ruido
+	UE_DECLARE_GAMEPLAY_TAG_EXTERN(Dato_Ruido);
 }

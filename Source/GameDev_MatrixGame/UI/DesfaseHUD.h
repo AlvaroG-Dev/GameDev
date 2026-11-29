@@ -1,4 +1,4 @@
-// HUD sencillo del H1, dibujado con Canvas (sin UMG).
+// HUD del prototipo, dibujado con Canvas (sin UMG).
 
 #pragma once
 
@@ -6,8 +6,16 @@
 #include "GameFramework/HUD.h"
 #include "DesfaseHUD.generated.h"
 
+class UFont;
+class UHackeoComponent;
+class URuidoComponent;
+class UGolpeSubsystem;
+
 /**
- * Barra de Banda abajo a la izquierda y los textos "DESFASE" / "CAPA CÓDIGO" mientras están activos.
+ * - Medidor de Ruido: arco fino alrededor de la mira, de cian a magenta (SOBRECARGA al 100 %).
+ * - Estados activos: "CAPA CÓDIGO" / "DESFASE".
+ * - Golpe: objetivo actual, dinero, detección de cámaras, ALERTA y pantalla final.
+ * - Aviso de interacción ("F Abrir") y rueda radial de hackeo.
  */
 UCLASS()
 class ADesfaseHUD : public AHUD
@@ -17,33 +25,32 @@ class ADesfaseHUD : public AHUD
 public:
 	virtual void DrawHUD() override;
 
-private:
-	/** Retícula del objeto apuntado y rueda radial de hackeo. */
-	void DibujarHackeo(const class UHackeoComponent* Hackeo, float Escala);
-
-public:
-
 protected:
-	/** Margen respecto a la esquina inferior izquierda, en píxeles a 1080p. */
 	UPROPERTY(EditAnywhere, Category="HUD")
-	FVector2D Margen = FVector2D(40.f, 40.f);
-
-	/** Tamaño de la barra en píxeles a 1080p. */
-	UPROPERTY(EditAnywhere, Category="HUD")
-	FVector2D TamanoBarra = FVector2D(320.f, 14.f);
+	FLinearColor ColorCian = FLinearColor(0.f, 0.95f, 1.f, 1.f);
 
 	UPROPERTY(EditAnywhere, Category="HUD")
-	FLinearColor ColorLleno = FLinearColor(0.f, 0.9f, 1.f, 1.f);
+	FLinearColor ColorMagenta = FLinearColor(1.f, 0.f, 0.85f, 1.f);
 
 	UPROPERTY(EditAnywhere, Category="HUD")
-	FLinearColor ColorRecargando = FLinearColor(0.f, 0.45f, 0.55f, 1.f);
+	FLinearColor ColorFondo = FLinearColor(0.02f, 0.03f, 0.05f, 0.7f);
 
+	/** Radio del arco de Ruido alrededor de la mira (px a 1080p). */
 	UPROPERTY(EditAnywhere, Category="HUD")
-	FLinearColor ColorActivo = FLinearColor(1.f, 0.f, 0.85f, 1.f);
+	float RadioRuido = 30.f;
 
-	UPROPERTY(EditAnywhere, Category="HUD")
-	FLinearColor ColorCapaCodigo = FLinearColor(0.f, 0.95f, 1.f, 1.f);
+private:
+	void DibujarRuido(const URuidoComponent* Ruido, bool bMostrar);
+	void DibujarEstados(bool bCapa, bool bDesfase);
+	void DibujarGolpe(const UGolpeSubsystem* Golpe);
+	void DibujarInteraccion();
+	void DibujarHackeo(const UHackeoComponent* Hackeo);
+	void DibujarCajeros();
 
-	UPROPERTY(EditAnywhere, Category="HUD")
-	FLinearColor ColorFondo =FLinearColor(0.f, 0.f, 0.f, 0.55f);
+	/** Texto con sombra. */
+	void Texto(const FString& Cadena, const FLinearColor& Color, float X, float Y, UFont* Fuente, float EscalaTexto, bool bCentrado = false);
+
+	float Escala = 1.f;
+	FVector2D Centro = FVector2D::ZeroVector;
+	float TiempoReal = 0.f;
 };

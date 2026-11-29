@@ -6,11 +6,9 @@
 #include "Abilities/GameplayAbility.h"
 #include "PoderesAbilities.generated.h"
 
-class UBandaComponent;
-
 /**
- * Base de los poderes: el coste se paga en Banda (atributo de UPoderesAttributeSet)
- * a través del UBandaComponent del avatar.
+ * Base de los poderes. Usar un poder no gasta energía: su "coste" es Ruido, que se suma con el
+ * GameplayEffect UGE_Ruido. Todas se bloquean con Estado.Sobrecarga.
  */
 UCLASS(Abstract)
 class UPoderAbility : public UGameplayAbility
@@ -20,17 +18,11 @@ class UPoderAbility : public UGameplayAbility
 public:
 	UPoderAbility();
 
-	virtual bool CheckCost(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo, FGameplayTagContainer* OptionalRelevantTags = nullptr) const override;
 	virtual void ApplyCost(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo, const FGameplayAbilityActivationInfo ActivationInfo) const override;
 
 protected:
-	/** Banda que se paga al activar. */
-	virtual float GetCosteBanda(const FGameplayAbilityActorInfo* ActorInfo) const { return 0.f; }
-
-	/** Banda mínima necesaria para activar (aunque no se pague). */
-	virtual float GetBandaMinima(const FGameplayAbilityActorInfo* ActorInfo) const { return 0.f; }
-
-	static UBandaComponent* GetBanda(const FGameplayAbilityActorInfo* ActorInfo);
+	/** Ruido que suma al activarse. */
+	virtual float GetRuido(const FGameplayAbilityActorInfo* ActorInfo) const { return 0.f; }
 
 	template<class T>
 	static T* GetComponente(const FGameplayAbilityActorInfo* ActorInfo)
@@ -41,8 +33,8 @@ protected:
 };
 
 /**
- * Desfase: activa el UDesfaseComponent mientras la habilidad está activa.
- * Cancela la capa Código (son excluyentes) y concede Estado.EnDesfase.
+ * Desfase: activa el UDesfaseComponent mientras la habilidad está activa (el Ruido continuo lo
+ * genera el componente). Cancela la capa Código (son excluyentes) y concede Estado.EnDesfase.
  */
 UCLASS()
 class UGA_Desfase : public UPoderAbility
@@ -54,12 +46,6 @@ public:
 
 	virtual void ActivateAbility(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo, const FGameplayAbilityActivationInfo ActivationInfo, const FGameplayEventData* TriggerEventData) override;
 	virtual void EndAbility(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo, const FGameplayAbilityActivationInfo ActivationInfo, bool bReplicateEndAbility, bool bWasCancelled) override;
-
-protected:
-	virtual float GetBandaMinima(const FGameplayAbilityActorInfo* ActorInfo) const override;
-
-	UFUNCTION()
-	void AlTerminarComponente();
 };
 
 /**
@@ -76,12 +62,6 @@ public:
 
 	virtual void ActivateAbility(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo, const FGameplayAbilityActivationInfo ActivationInfo, const FGameplayEventData* TriggerEventData) override;
 	virtual void EndAbility(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo, const FGameplayAbilityActivationInfo ActivationInfo, bool bReplicateEndAbility, bool bWasCancelled) override;
-
-protected:
-	virtual float GetBandaMinima(const FGameplayAbilityActorInfo* ActorInfo) const override;
-
-	UFUNCTION()
-	void AlTerminarComponente();
 };
 
 /** Salto de fallo: habilidad instantánea; el movimiento lo hace UParkourComponent. */
@@ -96,7 +76,7 @@ public:
 	virtual void ActivateAbility(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo, const FGameplayAbilityActivationInfo ActivationInfo, const FGameplayEventData* TriggerEventData) override;
 
 protected:
-	virtual float GetCosteBanda(const FGameplayAbilityActorInfo* ActorInfo) const override;
+	virtual float GetRuido(const FGameplayAbilityActorInfo* ActorInfo) const override;
 };
 
 /**
@@ -114,5 +94,5 @@ public:
 	virtual void ActivateAbility(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo, const FGameplayAbilityActivationInfo ActivationInfo, const FGameplayEventData* TriggerEventData) override;
 
 protected:
-	virtual float GetCosteBanda(const FGameplayAbilityActorInfo* ActorInfo) const override;
+	virtual float GetRuido(const FGameplayAbilityActorInfo* ActorInfo) const override;
 };

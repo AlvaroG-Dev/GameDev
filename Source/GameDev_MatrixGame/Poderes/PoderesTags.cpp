@@ -11,4 +11,7 @@ namespace PoderesTags
 
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Estado_EnDesfase, "Estado.EnDesfase", "El jugador esta en Desfase");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Estado_EnCapa, "Estado.EnCapa", "El jugador esta en la capa Codigo");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Estado_Sobrecarga, "Estado.Sobrecarga", "Ruido al maximo: poderes bloqueados");
+
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Dato_Ruido, "Dato.Ruido", "Cantidad de Ruido que suma un GameplayEffect");
 }
