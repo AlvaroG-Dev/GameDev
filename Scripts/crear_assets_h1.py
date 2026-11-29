@@ -55,6 +55,49 @@ if ia_capa_nueva or imc_nuevo:
     eal.save_loaded_asset(imc, only_if_is_dirty=False)
 log("Entrada de la capa Codigo lista")
 
+# --- Entrada del hackeo (H2) -------------------------------------------------
+
+ia_hack, ia_hack_nueva = get_or_create("IA_Hackeo", "/Game/Input/Actions", unreal.InputAction, unreal.InputAction_Factory())
+ia_hack.set_editor_property("value_type", unreal.InputActionValueType.BOOLEAN)
+ia_hack.set_editor_property("action_description", "Hackeo: mantener para abrir la rueda, soltar para confirmar")
+eal.save_loaded_asset(ia_hack, only_if_is_dirty=False)
+if ia_hack_nueva or imc_nuevo:
+    imc.map_key(ia_hack, make_key("RightMouseButton"))
+    imc.map_key(ia_hack, make_key("Gamepad_LeftTrigger"))
+    eal.save_loaded_asset(imc, only_if_is_dirty=False)
+log("Entrada del hackeo lista")
+
+# --- Materiales de los objetos hackeables (H2) -------------------------------
+
+mel_obj = unreal.MaterialEditingLibrary
+
+
+def material_simple(nombre, color, translucido=False, opacidad=1.0):
+    ruta = "/Game/Hackeo/Materiales/" + nombre
+    if eal.does_asset_exist(ruta):
+        return
+    m = asset_tools.create_asset(nombre, "/Game/Hackeo/Materiales", unreal.Material, unreal.MaterialFactoryNew())
+    m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
+    if translucido:
+        m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_TRANSLUCENT)
+    c = mel_obj.create_material_expression(m, unreal.MaterialExpressionConstant3Vector, -300, 0)
+    c.set_editor_property("constant", color)
+    mel_obj.connect_material_property(c, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    if translucido:
+        o = mel_obj.create_material_expression(m, unreal.MaterialExpressionConstant, -300, 200)
+        o.set_editor_property("r", opacidad)
+        mel_obj.connect_material_property(o, "", unreal.MaterialProperty.MP_OPACITY)
+    mel_obj.recompile_material(m)
+    eal.save_loaded_asset(m, only_if_is_dirty=False)
+    log("Material " + ruta)
+
+
+material_simple("M_HackFantasma", unreal.LinearColor(1.5, 0.0, 1.3, 1.0), translucido=True, opacidad=0.25)
+material_simple("M_HackCongelado", unreal.LinearColor(0.0, 1.2, 1.5, 1.0))
+material_simple("M_HackChispa", unreal.LinearColor(20.0, 9.0, 2.0, 1.0))
+material_simple("M_HackBloqueo", unreal.LinearColor(3.0, 0.1, 0.1, 1.0))
+material_simple("M_HackLuz", unreal.LinearColor(12.0, 8.0, 4.0, 1.0))
+
 # --- Material de post-proceso de la capa Código ----------------------------
 
 HLSL_CAPA = r"""
@@ -99,11 +142,18 @@ float3 capa = ColorFondo.rgb + lum * 0.10;
 float scan = step(0.5, frac(uv.y * View.BufferSizeAndInvSize.y * 0.25));
 capa += ColorBorde.rgb * 0.025 * scan;
 
-// Hackeables (stencil 1): relleno y bordes en magenta
-float hack = (abs(Stencil.r - 1.0) < 0.5) ? 1.0 : 0.0;
-capa = lerp(capa, ColorHackeable.rgb * 0.30 + capa * 0.5, hack);
-float3 colBorde = lerp(ColorBorde.rgb, ColorHackeable.rgb, hack);
+// Hackeables (stencil 1 normal, 2 apuntado, 3 glitch): relleno y bordes en magenta
+float s = Stencil.r;
+float hack = (s > 0.5 && s < 3.5) ? 1.0 : 0.0;
+float apunt = (abs(s - 2.0) < 0.5) ? 1.0 : 0.0;
+float glo = (abs(s - 3.0) < 0.5) ? 1.0 : 0.0;
+float pulso = 0.5 + 0.5 * sin(Tiempo * 10.0);
+capa = lerp(capa, ColorHackeable.rgb * (0.30 + 0.45 * apunt * pulso) + capa * 0.5, hack);
+float3 colBorde = lerp(ColorBorde.rgb, ColorHackeable.rgb * (1.0 + 0.8 * apunt), hack);
 capa = lerp(capa, colBorde * IntensidadBorde, saturate(borde));
+// Glitch sobre el objeto hackeado
+float rObj = frac(sin(floor(uv.y * 90.0) * 17.31 + tt * 3.7) * 9137.13);
+capa = lerp(capa, lerp(float3(1.0, 1.0, 1.0), ColorBorde.rgb, step(0.5, rObj)), glo * step(0.35, rObj));
 
 float3 res = lerp(escena, capa, tr);
 // Destellos del glitch
@@ -164,7 +214,7 @@ conexiones = [
     (color("ColorBorde", unreal.LinearColor(0.0, 0.95, 1.0, 1.0), -60), "", "ColorBorde"),
     (color("ColorHackeable", unreal.LinearColor(1.0, 0.0, 0.85, 1.0), 120), "", "ColorHackeable"),
     (escalar("Grosor", 1.5, 300), "", "Grosor"),
-    (escalar("UmbralProfundidad", 0.06, 370), "", "UmbralProfundidad"),
+    (escalar("UmbralProfundidad", 0.12, 370), "", "UmbralProfundidad"),
     (escalar("UmbralNormal", 0.6, 440), "", "UmbralNormal"),
     (escalar("DistanciaMax", 15000.0, 510), "", "DistanciaMax"),
     (escalar("IntensidadBorde", 1.6, 580), "", "IntensidadBorde"),
@@ -233,7 +283,25 @@ def bloque(label, offset, size, hackeable=False):
 bloque("Prueba_Escalada_160", unreal.Vector(0, 500, 0), unreal.Vector(300, 200, 160))
 bloque("Prueba_Escalada_260", unreal.Vector(0, 750, 0), unreal.Vector(300, 300, 260))
 bloque("Prueba_Escalada_210", unreal.Vector(-450, 500, 0), unreal.Vector(250, 250, 210))
-bloque("Prueba_Hackeable", unreal.Vector(450, 300, 0), unreal.Vector(120, 120, 250), hackeable=True)
+
+# Recorrido de hackeo (H2), detrás de la salida (hacia -Y): escalón -> contenedor -> plataforma
+# -> Subir -> Puente -> tejado del Edificio_Prueba (7 m, no se puede escalar).
+
+
+def hackeable(clase, label, offset, yaw=0.0):
+    cls = unreal.load_class(None, "/Script/GameDev_MatrixGame." + clase)
+    a = spawn(cls, base + offset, unreal.Rotator(roll=0, pitch=0, yaw=yaw), label)
+    a.set_folder_path("Pruebas/Hackeo")
+    return a
+
+
+bloque("Prueba_Escalon_160", unreal.Vector(0, -700, 0), unreal.Vector(300, 200, 160))
+hackeable("ContenedorHackeable", "Prueba_Contenedor", unreal.Vector(0, -1103, 129.5), 90.0)
+hackeable("PlataformaHackeable", "Prueba_Plataforma", unreal.Vector(0, -1556, 400), 0.0)
+bloque("Edificio_Prueba", unreal.Vector(0, -2756, 0), unreal.Vector(600, 600, 700))
+hackeable("PersianaHackeable", "Prueba_Persiana", unreal.Vector(0, -2456, 0), 90.0)
+hackeable("FarolaHackeable", "Prueba_Farola", unreal.Vector(-550, -1000, 0), 0.0)
+hackeable("ContenedorHackeable", "Prueba_Contenedor_Lanzar", unreal.Vector(450, -450, 129.5), 0.0)
 
 # Atardecer bajo: sol a ~7 grados sobre el horizonte, cálido.
 sun = spawn(unreal.DirectionalLight, unreal.Vector(0, 0, 3000), unreal.Rotator(roll=0, pitch=-7, yaw=-130), "Sol_Atardecer")

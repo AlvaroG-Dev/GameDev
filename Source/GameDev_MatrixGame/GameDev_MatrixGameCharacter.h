@@ -4,6 +4,7 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/Character.h"
+#include "AbilitySystemInterface.h"
 #include "Logging/LogMacros.h"
 #include "GameDev_MatrixGameCharacter.generated.h"
 
@@ -15,6 +16,10 @@ class UDesfaseComponent;
 class UBandaComponent;
 class UCapaCodigoComponent;
 class UParkourComponent;
+class UHackeoComponent;
+class UAbilitySystemComponent;
+class UPoderesAttributeSet;
+class UGameplayAbility;
 struct FInputActionValue;
 
 DECLARE_LOG_CATEGORY_EXTERN(LogTemplateCharacter, Log, All);
@@ -24,9 +29,21 @@ DECLARE_LOG_CATEGORY_EXTERN(LogTemplateCharacter, Log, All);
  *  Implements a controllable orbiting camera
  */
 UCLASS(abstract)
-class AGameDev_MatrixGameCharacter : public ACharacter
+class AGameDev_MatrixGameCharacter : public ACharacter, public IAbilitySystemInterface
 {
 	GENERATED_BODY()
+
+	/** GAS: componente de habilidades (juego de un jugador, vive en el personaje) */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components", meta = (AllowPrivateAccess = "true"))
+	UAbilitySystemComponent* AbilitySystem;
+
+	/** GAS: atributos Banda y BandaMax */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components", meta = (AllowPrivateAccess = "true"))
+	UPoderesAttributeSet* AtributosPoderes;
+
+	/** Hackeo: apuntado y rueda radial */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components", meta = (AllowPrivateAccess = "true"))
+	UHackeoComponent* Hackeo;
 
 	/** Camera boom positioning the camera behind the character */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components", meta = (AllowPrivateAccess = "true"))
@@ -78,6 +95,14 @@ protected:
 	UPROPERTY(EditAnywhere, Category="Input")
 	TSoftObjectPtr<UInputAction> CapaCodigoAction;
 
+	/** Hackeo Input Action (mantener para abrir la rueda, soltar para confirmar). Si no se asigna se usa IA_Hackeo. */
+	UPROPERTY(EditAnywhere, Category="Input")
+	TSoftObjectPtr<UInputAction> HackeoAction;
+
+	/** Habilidades que se conceden al empezar */
+	UPROPERTY(EditAnywhere, Category="Poderes")
+	TArray<TSubclassOf<UGameplayAbility>> HabilidadesIniciales;
+
 	/** Mapping Context de los poderes (Q / LB Desfase, E / RB capa Código). Si no se asigna se usa IMC_Desfase. */
 	UPROPERTY(EditAnywhere, Category="Input")
 	TSoftObjectPtr<UInputMappingContext> DesfaseMappingContext;
@@ -106,6 +131,19 @@ protected:
 
 	UPROPERTY(Transient)
 	TObjectPtr<UInputAction> CapaCodigoActionCargada;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UInputAction> HackeoActionCargada;
+
+	/** Hackeo: abrir y cerrar la rueda */
+	void HackeoPulsado();
+	void HackeoSoltado();
+
+	/** GAS */
+	virtual void BeginPlay() override;
+	virtual void PossessedBy(AController* NewController) override;
+	void InicializarHabilidades();
+	bool bHabilidadesConcedidas = false;
 
 	/** Called for desfase input */
 	void ToggleDesfase();
@@ -159,5 +197,17 @@ public:
 	FORCEINLINE UBandaComponent* GetBanda() const { return Banda; }
 	FORCEINLINE UCapaCodigoComponent* GetCapaCodigo() const { return CapaCodigo; }
 	FORCEINLINE UParkourComponent* GetParkour() const { return Parkour; }
+	FORCEINLINE UHackeoComponent* GetHackeo() const { return Hackeo; }
+
+	/** Depuración (consola): apunta la cámara al actor cuyo nombre o etiqueta contiene Nombre. */
+	UFUNCTION(Exec)
+	void DebugMirar(const FString& Nombre);
+
+	/** Depuración (consola): teletransporta al jugador encima del actor indicado. */
+	UFUNCTION(Exec)
+	void DebugIr(const FString& Nombre);
+
+	/** IAbilitySystemInterface */
+	virtual UAbilitySystemComponent* GetAbilitySystemComponent() const override { return AbilitySystem; }
 };
 

@@ -20,10 +20,8 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE(FOnDesfaseEnded);
  *   todas las fuentes y compensa al jugador para que vaya a VelocidadEfectivaJugador.
  * - El gasto y el fundido visual van en tiempo real (sin dilatar).
  *
- * TODO(H2): este componente es deliberadamente sencillo para el H1. Cuando llegue el hackeo
- * en el H2 se migrará al Gameplay Ability System: el Desfase pasará a ser una GameplayAbility,
- * la Banda un atributo de un AttributeSet (con su regeneración como GameplayEffect) y el estado
- * activo una GameplayTag, para que el hackeo y el Desfase compartan coste, bloqueos y cooldowns.
+ * Lo activa y desactiva la habilidad UGA_Desfase (GAS), que se encarga de la exclusión con la
+ * capa Código mediante GameplayTags; este componente aplica el efecto y los valores ajustables.
  */
 UCLASS(ClassGroup=(Gameplay), meta=(BlueprintSpawnableComponent))
 class UDesfaseComponent : public UActorComponent

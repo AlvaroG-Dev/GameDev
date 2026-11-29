@@ -4,6 +4,8 @@
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Engine/CollisionProfile.h"
 #include "Engine/StaticMesh.h"
+#include "Engine/World.h"
+#include "Hackeo/ObjetosHackeables.h"
 #include "Materials/MaterialInterface.h"
 #include "UObject/ConstructorHelpers.h"
 
@@ -45,6 +47,11 @@ AGreyboxCityGenerator::AGreyboxCityGenerator()
 	Hackeables = CrearISM(TEXT("Hackeables"));
 	Hackeables->SetRenderCustomDepth(true);
 	Hackeables->SetCustomDepthStencilValue(1);
+
+	ClaseContenedor = AContenedorHackeable::StaticClass();
+	ClaseFarola = AFarolaHackeable::StaticClass();
+	ClasePersiana = APersianaHackeable::StaticClass();
+	ClasePlataforma = APlataformaHackeable::StaticClass();
 }
 
 UInstancedStaticMeshComponent* AGreyboxCityGenerator::CrearISM(const TCHAR* Nombre)
@@ -69,6 +76,50 @@ void AGreyboxCityGenerator::OnConstruction(const FTransform& Transform)
 void AGreyboxCityGenerator::Regenerar()
 {
 	Generar();
+}
+
+void AGreyboxCityGenerator::BeginPlay()
+{
+	Super::BeginPlay();
+	CrearHackeables();
+}
+
+void AGreyboxCityGenerator::CrearHackeables()
+{
+	// En juego, la vista previa instanciada se sustituye por actores hackeables de verdad.
+	Hackeables->ClearInstances();
+	Hackeables->SetVisibility(false);
+	Hackeables->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+
+	const FTransform& Mundo = GetActorTransform();
+	FActorSpawnParameters Params;
+	Params.Owner = this;
+	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+
+	auto Crear = [&](const TSubclassOf<AActor>& Clase, const TArray<FTransform>& Puntos)
+	{
+		if (!Clase)
+		{
+			return;
+		}
+		for (const FTransform& Local : Puntos)
+		{
+			const FTransform T = Local * Mundo;
+			AActor* Nuevo = GetWorld()->SpawnActorDeferred<AActor>(Clase, FTransform(T.GetRotation(), T.GetLocation()), this, nullptr, Params.SpawnCollisionHandlingOverride);
+			if (AFarolaHackeable* Farola = Cast<AFarolaHackeable>(Nuevo))
+			{
+				Farola->AlturaPoste = AlturaFarola;
+			}
+			if (Nuevo)
+			{
+				Nuevo->FinishSpawning(FTransform(T.GetRotation(), T.GetLocation()));
+			}
+		}
+	};
+	Crear(ClaseContenedor, PuntosContenedor);
+	Crear(ClaseFarola, PuntosFarola);
+	Crear(ClasePersiana, PuntosPersiana);
+	Crear(ClasePlataforma, PuntosPlataforma);
 }
 
 float AGreyboxCityGenerator::GetTamanoTotal() const
@@ -126,6 +177,10 @@ void AGreyboxCityGenerator::Generar()
 
 	FRandomStream Rng(Semilla);
 	RngHackeables = FRandomStream(Semilla * 7919 + 17);
+	PuntosContenedor.Reset();
+	PuntosFarola.Reset();
+	PuntosPersiana.Reset();
+	PuntosPlataforma.Reset();
 
 	const float TotalX = ManzanasX * TamanoManzana + (ManzanasX + 1) * AnchoCalle;
 	const float TotalY = ManzanasY * TamanoManzana + (ManzanasY + 1) * AnchoCalle;
@@ -201,6 +256,7 @@ void AGreyboxCityGenerator::GenerarManzana(FRandomStream& Rng, const FVector2D& 
 				AddCajaSobre(Hackeables, FVector(Pie, AlturaAcera), FVector(25.f, 25.f, AlturaFarola));
 				AddCajaSobre(Hackeables, FVector(Pie + Fuera * 80.f, AlturaAcera + AlturaFarola - 20.f), FVector(170.f, 14.f, 14.f), Yaw);
 				AddCajaSobre(Hackeables, FVector(Pie + Fuera * 160.f, AlturaAcera + AlturaFarola - 35.f), FVector(50.f, 30.f, 18.f), Yaw);
+				PuntosFarola.Add(FTransform(FRotator(0.f, Yaw, 0.f), FVector(Pie, AlturaAcera)));
 			}
 		}
 	}
@@ -333,6 +389,23 @@ void AGreyboxCityGenerator::GenerarManzana(FRandomStream& Rng, const FVector2D& 
 			const FVector2D Centro = (Min + Max) * 0.5f;
 			AddCajaSobre(Edificios, FVector(Centro, Base), FVector(Tam.X, Tam.Y, H));
 
+			// Persiana hackeable en el bajo de una fachada que da a la calle.
+			if (RngHackeables.FRand() < ProbPersiana)
+			{
+				TArray<TPair<FVector2D, float>> Fachadas; // punto en la fachada y yaw hacia fuera
+				if (X == 0) { Fachadas.Add({ FVector2D(Min.X, Centro.Y), 180.f }); }
+				if (X == NX - 1) { Fachadas.Add({ FVector2D(Max.X, Centro.Y), 0.f }); }
+				if (Y == 0) { Fachadas.Add({ FVector2D(Centro.X, Min.Y), -90.f }); }
+				if (Y == NY - 1) { Fachadas.Add({ FVector2D(Centro.X, Max.Y), 90.f }); }
+				if (Fachadas.Num() > 0)
+				{
+					const TPair<FVector2D, float>& F = Fachadas[RngHackeables.RandRange(0, Fachadas.Num() - 1)];
+					PuntosPersiana.Add(FTransform(FRotator(0.f, F.Value, 0.f), FVector(F.Key, Base)));
+					const FVector2D Fuera(FMath::Cos(FMath::DegreesToRadians(F.Value)), FMath::Sin(FMath::DegreesToRadians(F.Value)));
+					AddCajaSobre(Hackeables, FVector(F.Key + Fuera * 7.5f, Base), FVector(15.f, 300.f, 280.f), F.Value);
+				}
+			}
+
 			if (Rng.FRand() < ProbDetallesTejado)
 			{
 				const int32 N = Rng.RandRange(1, 3);
@@ -345,6 +418,32 @@ void AGreyboxCityGenerator::GenerarManzana(FRandomStream& Rng, const FVector2D& 
 					AddCajaSobre(Obstaculos, P, T);
 				}
 			}
+		}
+	}
+
+	// Plataforma hackeable en la acera, delante de un edificio bajo del perímetro (Subir lleva al tejado).
+	if (AnchoAcera >= 300.f && RngHackeables.FRand() < ProbPlataforma)
+	{
+		TArray<TPair<FVector2D, float>> Sitios; // centro de la plataforma y yaw hacia la calle
+		const float Fuera = 200.f;
+		for (int32 Y = 0; Y < NY; ++Y)
+		{
+			for (int32 X = 0; X < NX; ++X)
+			{
+				if (!Bajo[Idx(X, Y)]) { continue; }
+				const FVector2D C((MinX(X) + MaxX(X)) * 0.5f, (MinY(Y) + MaxY(Y)) * 0.5f);
+				if (X == 0) { Sitios.Add({ FVector2D(MinX(X) - Fuera, C.Y), 180.f }); }
+				if (X == NX - 1) { Sitios.Add({ FVector2D(MaxX(X) + Fuera, C.Y), 0.f }); }
+				if (Y == 0) { Sitios.Add({ FVector2D(C.X, MinY(Y) - Fuera), -90.f }); }
+				if (Y == NY - 1) { Sitios.Add({ FVector2D(C.X, MaxY(Y) + Fuera), 90.f }); }
+			}
+		}
+		if (Sitios.Num() > 0)
+		{
+			const TPair<FVector2D, float>& S = Sitios[RngHackeables.RandRange(0, Sitios.Num() - 1)];
+			const float Tope = Base + 100.f;
+			PuntosPlataforma.Add(FTransform(FRotator(0.f, S.Value, 0.f), FVector(S.Key, Tope)));
+			AddCajaSobre(Hackeables, FVector(S.Key, Tope - 40.f), FVector(300.f, 300.f, 40.f), S.Value);
 		}
 	}
 
@@ -453,11 +552,23 @@ void AGreyboxCityGenerator::GenerarTramoCalle(FRandomStream& Rng, const FVector2
 			}
 			Ocupado.Add(P);
 
-			UInstancedStaticMeshComponent* DestinoContenedor = RngHackeables.FRand() < ProbContenedorHackeable ? Hackeables.Get() : Obstaculos.Get();
+			const bool bHackeable = RngHackeables.FRand() < ProbContenedorHackeable;
+			UInstancedStaticMeshComponent* DestinoContenedor = bHackeable ? Hackeables.Get() : Obstaculos.Get();
 			AddCajaSobre(DestinoContenedor, FVector(P, 0.f), TamContenedor, YawCalle);
+			if (bHackeable)
+			{
+				// El actor del contenedor tiene el origen en su centro.
+				PuntosContenedor.Add(FTransform(FRotator(0.f, YawCalle, 0.f), FVector(P, TamContenedor.Z * 0.5f)));
+			}
 			if (Rng.FRand() < ProbApilar)
 			{
-				AddCajaSobre(DestinoContenedor, FVector(P + Dir * Rng.FRandRange(-60.f, 60.f), TamContenedor.Z), TamContenedor, YawCalle + Rng.FRandRange(-6.f, 6.f));
+				const FVector2D P2 = P + Dir * Rng.FRandRange(-60.f, 60.f);
+				const float Yaw2 = YawCalle + Rng.FRandRange(-6.f, 6.f);
+				AddCajaSobre(DestinoContenedor, FVector(P2, TamContenedor.Z), TamContenedor, Yaw2);
+				if (bHackeable)
+				{
+					PuntosContenedor.Add(FTransform(FRotator(0.f, Yaw2, 0.f), FVector(P2, TamContenedor.Z * 1.5f)));
+				}
 			}
 			if (bRampa)
 			{

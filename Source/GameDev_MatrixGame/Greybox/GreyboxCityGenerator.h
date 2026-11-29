@@ -150,9 +150,30 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Greybox|Hackeables", meta=(ClampMin="100"))
 	float AlturaFarola = 600.f;
 
-	/** Valor de stencil de los hackeables. */
+	/** Valor de stencil de la vista previa de los hackeables en el editor. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Greybox|Hackeables", meta=(ClampMin="0", ClampMax="255"))
 	int32 StencilHackeable = 1;
+
+	/** Probabilidad de persiana hackeable en la fachada de cada edificio del perímetro de la manzana. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Greybox|Hackeables", meta=(ClampMin="0", ClampMax="1"))
+	float ProbPersiana = 0.25f;
+
+	/** Probabilidad por manzana de una plataforma hackeable delante de un edificio bajo. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Greybox|Hackeables", meta=(ClampMin="0", ClampMax="1"))
+	float ProbPlataforma = 0.5f;
+
+	/** Clases que se crean en juego en los puntos hackeables (en el editor se ve una vista previa). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Greybox|Hackeables")
+	TSubclassOf<AActor> ClaseContenedor;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Greybox|Hackeables")
+	TSubclassOf<AActor> ClaseFarola;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Greybox|Hackeables")
+	TSubclassOf<AActor> ClasePersiana;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Greybox|Hackeables")
+	TSubclassOf<AActor> ClasePlataforma;
 
 	// --- Materiales ---
 
@@ -188,9 +209,26 @@ protected:
 	UPROPERTY(VisibleAnywhere, Category="Greybox|Componentes")
 	TObjectPtr<UInstancedStaticMeshComponent> Hackeables;
 
+	virtual void BeginPlay() override;
+
+	/** Puntos (espacio local) donde se crean los hackeables al empezar la partida. */
+	UPROPERTY()
+	TArray<FTransform> PuntosContenedor;
+
+	UPROPERTY()
+	TArray<FTransform> PuntosFarola;
+
+	UPROPERTY()
+	TArray<FTransform> PuntosPersiana;
+
+	UPROPERTY()
+	TArray<FTransform> PuntosPlataforma;
+
 private:
 	/** Aleatoriedad aparte para los hackeables, para no cambiar la ciudad al tocar sus opciones. */
 	FRandomStream RngHackeables;
+
+	void CrearHackeables();
 
 	void Generar();
 

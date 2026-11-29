@@ -6,8 +6,11 @@
 #include "Engine/World.h"
 #include "GameFramework/Character.h"
 #include "GameFramework/CharacterMovementComponent.h"
+#include "AbilitySystemComponent.h"
+#include "AbilitySystemGlobals.h"
 #include "Poderes/BandaComponent.h"
 #include "Poderes/CapaCodigoComponent.h"
+#include "Poderes/PoderesAbilities.h"
 
 UParkourComponent::UParkourComponent()
 {
@@ -65,11 +68,22 @@ bool UParkourComponent::IntentarSaltoFallo()
 	{
 		return true; // ya gastado: no hace nada
 	}
-	if (Banda && !Banda->Consumir(CosteSaltoFallo))
-	{
-		return true; // sin Banda no ocurre
-	}
 
+	// La habilidad UGA_SaltoFallo comprueba y paga la Banda y llama a EjecutarSaltoFallo.
+	// Sin Banda no ocurre nada.
+	if (UAbilitySystemComponent* ASC = UAbilitySystemGlobals::GetAbilitySystemComponentFromActor(Personaje))
+	{
+		ASC->TryActivateAbilityByClass(UGA_SaltoFallo::StaticClass());
+	}
+	return true;
+}
+
+void UParkourComponent::EjecutarSaltoFallo()
+{
+	if (!Personaje)
+	{
+		return;
+	}
 	UCharacterMovementComponent* CMC = Personaje->GetCharacterMovement();
 	++SaltosFalloUsados;
 	bCayendoSinSaltar = false;
@@ -88,7 +102,6 @@ bool UParkourComponent::IntentarSaltoFallo()
 		CapaCodigo->PulsoGlitch(DuracionGlitchSalto);
 	}
 	OnSaltoFallo.Broadcast();
-	return true;
 }
 
 void UParkourComponent::AlAterrizar()

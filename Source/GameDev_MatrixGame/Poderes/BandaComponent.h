@@ -1,4 +1,4 @@
-// Banda: el recurso que comparten los poderes (Desfase, capa Código, salto de fallo...).
+// Banda: el recurso que comparten los poderes (Desfase, capa Código, salto de fallo, hackeo).
 
 #pragma once
 
@@ -6,13 +6,18 @@
 #include "Components/ActorComponent.h"
 #include "BandaComponent.generated.h"
 
+class UAbilitySystemComponent;
+struct FOnAttributeChangeData;
+
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnBandaChanged, float, Banda, float, BandaMax);
 
 /**
- * Recurso "Banda". Cada gasto reinicia la espera de recarga, así que mientras
- * algún poder gaste de forma continua no se recarga. Todo en tiempo real (sin dilatar).
+ * Fachada de la Banda sobre GAS: el valor vive en el atributo UPoderesAttributeSet::Banda
+ * del AbilitySystemComponent del dueño; este componente lo gasta y lo recarga.
  *
- * TODO(H2): pasará a ser un atributo de un AttributeSet de GAS con la recarga como GameplayEffect.
+ * La recarga se hace aquí y no con un GameplayEffect periódico porque debe ir en tiempo
+ * real: los periodos de los GameplayEffects usan el tiempo del mundo, que el Desfase y la
+ * capa Código dilatan. Cada gasto reinicia la espera de recarga.
  */
 UCLASS(ClassGroup=(Gameplay), meta=(BlueprintSpawnableComponent))
 class UBandaComponent : public UActorComponent
@@ -31,18 +36,18 @@ public:
 	bool Drenar(float Cantidad);
 
 	UFUNCTION(BlueprintPure, Category="Banda")
-	float GetBanda() const { return Banda; }
+	float GetBanda() const;
 
 	UFUNCTION(BlueprintPure, Category="Banda")
-	float GetBandaMax() const { return BandaMax; }
+	float GetBandaMax() const;
 
 	UFUNCTION(BlueprintPure, Category="Banda")
-	float GetPorcentaje() const { return BandaMax > 0.f ? Banda / BandaMax : 0.f; }
+	float GetPorcentaje() const;
 
 	UPROPERTY(BlueprintAssignable, Category="Banda")
 	FOnBandaChanged OnBandaChanged;
 
-	/** Banda máxima. */
+	/** Banda máxima (valor inicial del atributo BandaMax). */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Banda", meta=(ClampMin="1"))
 	float BandaMax = 100.f;
 
@@ -56,11 +61,16 @@ public:
 
 protected:
 	virtual void BeginPlay() override;
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 	virtual void TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction) override;
 
 private:
 	void SetBanda(float Nueva);
+	void AlCambiarAtributo(const FOnAttributeChangeData& Datos);
 
-	float Banda = 100.f;
+	UPROPERTY(Transient)
+	TObjectPtr<UAbilitySystemComponent> ASC;
+
+	FDelegateHandle HandleCambio;
 	float TiempoSinGastar = 0.f;
 };

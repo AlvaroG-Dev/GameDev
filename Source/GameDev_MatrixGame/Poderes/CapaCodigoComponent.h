@@ -18,13 +18,13 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE(FOnCapaCodigoEnded);
  * Capa Código.
  *
  * - Pulsar para entrar o salir. Gasta Banda mientras está activa y sale sola si se acaba.
- * - Pide dilatación al UTimeDilationSubsystem (clave "CapaCodigo"); si el Desfase también
- *   está activo se aplica la menor de las dos.
+ * - Pide dilatación al UTimeDilationSubsystem (clave "CapaCodigo"). Es excluyente con el Desfase.
  * - Visual: material de post-proceso M_PP_CapaCodigo (gris pizarra, bordes cian, hackeables
  *   con stencil 1 en magenta) en un PostProcessComponent propio, con transición y glitch.
  * - También ofrece un "pulso de glitch" corto que usan otros poderes (salto de fallo).
  *
- * TODO(H2): migrar a GameplayAbility junto con el Desfase y el hackeo.
+ * Lo activa y desactiva la habilidad UGA_CapaCodigo (GAS), que concede Estado.EnCapa
+ * (requisito del hackeo) y cancela el Desfase.
  */
 UCLASS(ClassGroup=(Gameplay), meta=(BlueprintSpawnableComponent))
 class UCapaCodigoComponent : public UActorComponent

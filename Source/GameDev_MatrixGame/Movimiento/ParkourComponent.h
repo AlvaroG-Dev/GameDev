@@ -50,6 +50,9 @@ public:
 	UFUNCTION(BlueprintPure, Category="Parkour")
 	bool EstaEscalando() const { return bEscalando; }
 
+	/** Hace el salto de fallo (impulso, gravedad baja y glitch). Lo llama UGA_SaltoFallo tras pagar la Banda. */
+	void EjecutarSaltoFallo();
+
 	UPROPERTY(BlueprintAssignable, Category="Parkour")
 	FOnSaltoFallo OnSaltoFallo;
 

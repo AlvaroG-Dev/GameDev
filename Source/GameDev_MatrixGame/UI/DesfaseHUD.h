@@ -17,6 +17,12 @@ class ADesfaseHUD : public AHUD
 public:
 	virtual void DrawHUD() override;
 
+private:
+	/** Retícula del objeto apuntado y rueda radial de hackeo. */
+	void DibujarHackeo(const class UHackeoComponent* Hackeo, float Escala);
+
+public:
+
 protected:
 	/** Margen respecto a la esquina inferior izquierda, en píxeles a 1080p. */
 	UPROPERTY(EditAnywhere, Category="HUD")

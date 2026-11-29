@@ -18,6 +18,12 @@
 #include "Poderes/BandaComponent.h"
 #include "Poderes/CapaCodigoComponent.h"
 #include "Movimiento/ParkourComponent.h"
+#include "AbilitySystemComponent.h"
+#include "Hackeo/HackeoComponent.h"
+#include "Poderes/PoderesAbilities.h"
+#include "Poderes/PoderesAttributeSet.h"
+#include "Poderes/PoderesTags.h"
+#include "EngineUtils.h"
 
 AGameDev_MatrixGameCharacter::AGameDev_MatrixGameCharacter()
 {
@@ -60,6 +66,19 @@ AGameDev_MatrixGameCharacter::AGameDev_MatrixGameCharacter()
 	Banda = CreateDefaultSubobject<UBandaComponent>(TEXT("Banda"));
 	CapaCodigo = CreateDefaultSubobject<UCapaCodigoComponent>(TEXT("CapaCodigo"));
 	Parkour = CreateDefaultSubobject<UParkourComponent>(TEXT("Parkour"));
+	Hackeo = CreateDefaultSubobject<UHackeoComponent>(TEXT("Hackeo"));
+
+	// GAS: ASC en el personaje (un jugador, sin réplica) y atributos de los poderes
+	AbilitySystem = CreateDefaultSubobject<UAbilitySystemComponent>(TEXT("AbilitySystem"));
+	AbilitySystem->SetIsReplicated(false);
+	AtributosPoderes = CreateDefaultSubobject<UPoderesAttributeSet>(TEXT("AtributosPoderes"));
+	HabilidadesIniciales = {
+		UGA_Desfase::StaticClass(),
+		UGA_CapaCodigo::StaticClass(),
+		UGA_SaltoFallo::StaticClass(),
+		UGA_Hackeo::StaticClass(),
+	};
+	HackeoAction = TSoftObjectPtr<UInputAction>(FSoftObjectPath(TEXT("/Game/Input/Actions/IA_Hackeo.IA_Hackeo")));
 
 	// Assets de entrada de los poderes (creados en /Game/Input)
 	DesfaseAction = TSoftObjectPtr<UInputAction>(FSoftObjectPath(TEXT("/Game/Input/Actions/IA_Desfase.IA_Desfase")));
@@ -93,6 +112,11 @@ void AGameDev_MatrixGameCharacter::SetupPlayerInputComponent(UInputComponent* Pl
 
 		// Capa Código: pulsar para entrar / salir
 		EnhancedInputComponent->BindAction(CapaCodigoActionCargada, ETriggerEvent::Started, this, &AGameDev_MatrixGameCharacter::ToggleCapaCodigo);
+
+		// Hackeo: mantener para abrir la rueda, soltar para confirmar
+		EnhancedInputComponent->BindAction(HackeoActionCargada, ETriggerEvent::Started, this, &AGameDev_MatrixGameCharacter::HackeoPulsado);
+		EnhancedInputComponent->BindAction(HackeoActionCargada, ETriggerEvent::Completed, this, &AGameDev_MatrixGameCharacter::HackeoSoltado);
+		EnhancedInputComponent->BindAction(HackeoActionCargada, ETriggerEvent::Canceled, this, &AGameDev_MatrixGameCharacter::HackeoSoltado);
 	}
 	else
 	{
@@ -146,6 +170,13 @@ void AGameDev_MatrixGameCharacter::DoMove(float Right, float Forward)
 
 void AGameDev_MatrixGameCharacter::DoLook(float Yaw, float Pitch)
 {
+	// Con la rueda de hackeo abierta, el ratón o el stick eligen la acción en vez de mover la cámara
+	if (Hackeo && Hackeo->IsRuedaAbierta())
+	{
+		Hackeo->AcumularDireccion(Yaw, -Pitch);
+		return;
+	}
+
 	if (GetController() != nullptr)
 	{
 		// add yaw and pitch input to controller
@@ -184,15 +215,68 @@ void AGameDev_MatrixGameCharacter::OnMovementModeChanged(EMovementMode PrevMovem
 
 void AGameDev_MatrixGameCharacter::ToggleCapaCodigo()
 {
-	if (CapaCodigo)
+	// Pulsar para entrar o salir. La exclusión con el Desfase la hace GAS:
+	// UGA_CapaCodigo cancela las habilidades con la tag Poder.Desfase.
+	if (!AbilitySystem)
 	{
-		// Desfase y capa Código son excluyentes: entrar en uno apaga el otro
-		// (no se suman gastos de Banda ni se apilan ralentizaciones).
-		if (!CapaCodigo->IsActiva() && Desfase && Desfase->IsDesfaseActivo())
+		return;
+	}
+	if (AbilitySystem->HasMatchingGameplayTag(PoderesTags::Estado_EnCapa))
+	{
+		const FGameplayTagContainer TagsCancelar(PoderesTags::Poder_CapaCodigo);
+		AbilitySystem->CancelAbilities(&TagsCancelar);
+	}
+	else
+	{
+		AbilitySystem->TryActivateAbilityByClass(UGA_CapaCodigo::StaticClass());
+	}
+}
+
+void AGameDev_MatrixGameCharacter::HackeoPulsado()
+{
+	if (Hackeo)
+	{
+		Hackeo->AbrirRueda();
+	}
+}
+
+void AGameDev_MatrixGameCharacter::HackeoSoltado()
+{
+	if (Hackeo)
+	{
+		Hackeo->CerrarRueda(true);
+	}
+}
+
+void AGameDev_MatrixGameCharacter::BeginPlay()
+{
+	Super::BeginPlay();
+	InicializarHabilidades();
+}
+
+void AGameDev_MatrixGameCharacter::PossessedBy(AController* NewController)
+{
+	Super::PossessedBy(NewController);
+	InicializarHabilidades();
+}
+
+void AGameDev_MatrixGameCharacter::InicializarHabilidades()
+{
+	if (!AbilitySystem)
+	{
+		return;
+	}
+	AbilitySystem->InitAbilityActorInfo(this, this);
+	if (!bHabilidadesConcedidas)
+	{
+		bHabilidadesConcedidas = true;
+		for (const TSubclassOf<UGameplayAbility>& Clase : HabilidadesIniciales)
 		{
-			Desfase->DesactivarDesfase();
+			if (Clase)
+			{
+				AbilitySystem->GiveAbility(FGameplayAbilitySpec(Clase, 1, INDEX_NONE, this));
+			}
 		}
-		CapaCodigo->Alternar();
 	}
 }
 
@@ -212,14 +296,23 @@ void AGameDev_MatrixGameCharacter::CargarEntradaDesfase()
 	{
 		CapaCodigoActionCargada = CapaCodigoAction.LoadSynchronous();
 	}
+	if (!HackeoActionCargada)
+	{
+		HackeoActionCargada = HackeoAction.LoadSynchronous();
+	}
 	if (!DesfaseContextCargado)
 	{
 		DesfaseContextCargado = DesfaseMappingContext.LoadSynchronous();
 	}
 
 	// Si falta algún asset, se crea todo en memoria para que los poderes funcionen igualmente.
-	if (!DesfaseActionCargada || !CapaCodigoActionCargada)
+	if (!DesfaseActionCargada || !CapaCodigoActionCargada || !HackeoActionCargada)
 	{
+		if (!HackeoActionCargada)
+		{
+			HackeoActionCargada = NewObject<UInputAction>(this, TEXT("IA_Hackeo_Runtime"));
+			HackeoActionCargada->ValueType = EInputActionValueType::Boolean;
+		}
 		UE_LOG(LogGameDev_MatrixGame, Warning, TEXT("Faltan IA_Desfase / IA_CapaCodigo: se crean en memoria."));
 		if (!DesfaseActionCargada)
 		{
@@ -241,6 +334,8 @@ void AGameDev_MatrixGameCharacter::CargarEntradaDesfase()
 		DesfaseContextCargado->MapKey(DesfaseActionCargada, EKeys::Gamepad_LeftShoulder);
 		DesfaseContextCargado->MapKey(CapaCodigoActionCargada, EKeys::E);
 		DesfaseContextCargado->MapKey(CapaCodigoActionCargada, EKeys::Gamepad_RightShoulder);
+		DesfaseContextCargado->MapKey(HackeoActionCargada, EKeys::RightMouseButton);
+		DesfaseContextCargado->MapKey(HackeoActionCargada, EKeys::Gamepad_LeftTrigger);
 	}
 }
 
@@ -263,13 +358,65 @@ void AGameDev_MatrixGameCharacter::NotifyControllerChanged()
 
 void AGameDev_MatrixGameCharacter::ToggleDesfase()
 {
-	if (Desfase)
+	// Pulsar para activar o desactivar. UGA_Desfase cancela la capa Código (excluyentes).
+	if (!AbilitySystem)
 	{
-		// Excluyente con la capa Código (ver ToggleCapaCodigo)
-		if (!Desfase->IsDesfaseActivo() && CapaCodigo && CapaCodigo->IsActiva())
-		{
-			CapaCodigo->Desactivar();
-		}
-		Desfase->AlternarDesfase();
+		return;
 	}
+	if (AbilitySystem->HasMatchingGameplayTag(PoderesTags::Estado_EnDesfase))
+	{
+		const FGameplayTagContainer TagsCancelar(PoderesTags::Poder_Desfase);
+		AbilitySystem->CancelAbilities(&TagsCancelar);
+	}
+	else
+	{
+		AbilitySystem->TryActivateAbilityByClass(UGA_Desfase::StaticClass());
+	}
+}
+
+static AActor* BuscarActorDepuracion(UWorld* World, const FString& Nombre)
+{
+	for (TActorIterator<AActor> It(World); It; ++It)
+	{
+#if WITH_EDITOR
+		if (It->GetActorLabel().Contains(Nombre))
+		{
+			return *It;
+		}
+#endif
+		if (It->GetName().Contains(Nombre))
+		{
+			return *It;
+		}
+	}
+	return nullptr;
+}
+
+void AGameDev_MatrixGameCharacter::DebugMirar(const FString& Nombre)
+{
+	AActor* Objetivo = BuscarActorDepuracion(GetWorld(), Nombre);
+	AController* C = GetController();
+	if (!Objetivo || !C)
+	{
+		UE_LOG(LogGameDev_MatrixGame, Warning, TEXT("DebugMirar: no se encuentra '%s'"), *Nombre);
+		return;
+	}
+	FVector Origen, Extension;
+	Objetivo->GetActorBounds(true, Origen, Extension);
+	// La cámara está detrás del pivote del brazo en la dirección de la vista, así que basta con mirar desde el pivote.
+	const FVector Pivote = CameraBoom->GetComponentLocation();
+	C->SetControlRotation((Origen - Pivote).Rotation());
+}
+
+void AGameDev_MatrixGameCharacter::DebugIr(const FString& Nombre)
+{
+	AActor* Objetivo = BuscarActorDepuracion(GetWorld(), Nombre);
+	if (!Objetivo)
+	{
+		UE_LOG(LogGameDev_MatrixGame, Warning, TEXT("DebugIr: no se encuentra '%s'"), *Nombre);
+		return;
+	}
+	FVector Origen, Extension;
+	Objetivo->GetActorBounds(true, Origen, Extension);
+	SetActorLocation(FVector(Origen.X, Origen.Y, Origen.Z + Extension.Z + 120.f), false, nullptr, ETeleportType::TeleportPhysics);
 }
